@@ -32,6 +32,8 @@ function montoDetraccionORetencion(s: Solicitud): { monto: number; moneda: strin
   if (s.detraccion_id && s.monto_detraccion != null) {
     return { monto: s.monto_detraccion, moneda: 'PEN' }
   }
+  // Retención puntual en una OC (la asigna ADMIN en BD)
+  if ((s.monto_retencion ?? 0) > 0) return { monto: s.monto_retencion as number, moneda: s.moneda ?? 'PEN' }
   return null
 }
 

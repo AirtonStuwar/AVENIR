@@ -63,14 +63,15 @@ async function fetchSolicitudesPagables(cuentaId: number, fechaDesde: string, fe
     const tipo = s.solicitud_tipo?.nombre
     const isPEN = (s.moneda ?? 'PEN') === 'PEN'
     const fondoGarantia = s.monto_fondo_garantia ?? 0
-    let monto = total - fondoGarantia
+    const retencionOC = s.monto_retencion ?? 0   // retención puntual en una OC (ver montoAGirar.ts)
+    let monto = total - fondoGarantia - retencionOC
     if (tipo === 'Recibo por Honorarios' || tipo === 'Otros') {
       monto = total - (s.monto_retencion ?? 0)
     } else if (tipo !== 'Liberalidad' && s.detraccion_id) {
-      if (isPEN) monto = total - (s.monto_detraccion ?? 0) - fondoGarantia
+      if (isPEN) monto = total - (s.monto_detraccion ?? 0) - fondoGarantia - retencionOC
       else {
         const pct = s.detraccion?.porcentaje ?? 0
-        monto = Math.round((total - total * pct / 100) * 100) / 100 - fondoGarantia
+        monto = Math.round((total - total * pct / 100) * 100) / 100 - fondoGarantia - retencionOC
       }
     }
     return {

@@ -1474,6 +1474,13 @@ export default function SolicitudDetallePage() {
                     <td className="px-5 py-3 text-right text-base font-bold text-[#003D7D]">{fmtMoney(totalConIgv, (solicitud?.moneda as 'PEN' | 'USD') ?? 'PEN')}</td>
                     {canEdit && <td />}
                   </tr>
+                  {!isRxH && !isLiberalidad && !isOtros && (solicitud?.monto_retencion ?? 0) > 0 && (
+                    <tr>
+                      <td colSpan={4} className="px-5 py-2 text-right text-xs text-gray-400">Retención (se descuenta del pago)</td>
+                      <td className="px-5 py-2 text-right text-sm text-gray-600">- {fmtMoney(solicitud?.monto_retencion ?? 0, (solicitud?.moneda as 'PEN' | 'USD') ?? 'PEN')}</td>
+                      {canEdit && <td />}
+                    </tr>
+                  )}
                 </tfoot>
               </table>
             </div>

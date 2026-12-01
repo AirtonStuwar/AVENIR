@@ -10,11 +10,13 @@ export function montoAGirar(s: Solicitud): number {
   if (tipo === 'Recibo por Honorarios' || tipo === 'Otros') return total - (s.monto_retencion ?? 0)
 
   const fondoGarantia = s.monto_fondo_garantia ?? 0
-  if (!s.detraccion_id) return total - fondoGarantia
+  // Retención puntual en una OC (la asigna ADMIN en BD; ej. OC-20261020-046): se descuenta igual que en RxH
+  const retencion = s.monto_retencion ?? 0
+  if (!s.detraccion_id) return total - fondoGarantia - retencion
   const isPEN = (s.moneda ?? 'PEN') === 'PEN'
-  if (isPEN) return total - (s.monto_detraccion ?? 0) - fondoGarantia
+  if (isPEN) return total - (s.monto_detraccion ?? 0) - fondoGarantia - retencion
   const pct = s.detraccion?.porcentaje ?? 0
-  return Math.round((total - total * pct / 100) * 100) / 100 - fondoGarantia
+  return Math.round((total - total * pct / 100) * 100) / 100 - fondoGarantia - retencion
 }
 
 // Lo que aún falta pagar cuando una Factura con Valorización se está pagando en partes.
