@@ -286,7 +286,7 @@ export default function SolicitudDetallePage() {
   useEffect(() => {
     const ids = new Set<string>()
     for (const a of archivosSubidos) {
-      if ((a.tipo_archivo === 'Factura XML' || a.tipo_archivo === 'Factura PDF') && a.usuario_id) ids.add(a.usuario_id)
+      if ((a.tipo_archivo === 'Factura XML' || a.tipo_archivo === 'Factura PDF' || a.tipo_archivo === 'Otros') && a.usuario_id) ids.add(a.usuario_id)
     }
     if (solicitud?.factura_datos_usuario) ids.add(solicitud.factura_datos_usuario)
     if (ids.size === 0) return
@@ -411,6 +411,8 @@ export default function SolicitudDetallePage() {
   const canFacturaPostAprobacion = isAprobado && (isOC || isOtros) && ((userRole === ROLES.USUARIO && isOwnSolicitud) || userRole === ROLES.ADMIN)
   // En "Otros" la factura es solo un adjunto (sin datos de factura): se muestra si se puede subir o si ya hay una
   const facturaVisibleOtros = isOtros && (canFacturaPostAprobacion || archivosSubidos.some(a => a.tipo_archivo === 'Factura XML' || a.tipo_archivo === 'Factura PDF'))
+  // Archivos adicionales (con comentario) tras la aprobación: dueño y ADMIN, en cualquier tipo de solicitud; eliminar solo ADMIN
+  const canAdicionalesPostAprobacion = isAprobado && ((userRole === ROLES.USUARIO && isOwnSolicitud) || userRole === ROLES.ADMIN)
   const canEditFactura  = !isRxH && !isOtros && (canEdit || canFacturaPostAprobacion) && ((userRole === ROLES.USUARIO && isOwnSolicitud) || userRole === ROLES.ADMIN)
   const showFacturaCard = !isRxH && !isOtros && (canEdit || canFacturaPostAprobacion || !!solicitud?.numero_factura || !!solicitud?.motivo_factura || !!solicitud?.fecha_emision_factura || archivosSubidos.some(a => a.tipo_archivo === 'Factura XML' || a.tipo_archivo === 'Factura PDF'))
 
@@ -497,17 +499,17 @@ export default function SolicitudDetallePage() {
     }
     // Factura que llega DESPUES de la aprobacion (antes o despues del pago): queda registrada con fecha y autor.
     // Los archivos subidos mientras estaba Pendiente/Observado forman parte de la creacion y no se listan aqui.
-    if (isAprobado && (isOC || isOtros)) {
+    if (isAprobado) {
       const desde = solicitud.fecha_aprobacion ?? ''
       archivosSubidos
-        .filter(a => (a.tipo_archivo === 'Factura XML' || a.tipo_archivo === 'Factura PDF') && !!a.fecha_creacion && a.fecha_creacion >= desde)
+        .filter(a => (((isOC || isOtros) && (a.tipo_archivo === 'Factura XML' || a.tipo_archivo === 'Factura PDF')) || a.tipo_archivo === 'Otros') && !!a.fecha_creacion && a.fecha_creacion >= desde)
         .sort((a, b) => (a.fecha_creacion ?? '').localeCompare(b.fecha_creacion ?? ''))
         .forEach(a => {
           const quien = a.usuario_id ? nombresFactura[a.usuario_id] : null
           pasos.push({
-            titulo: `${a.tipo_archivo} adjuntada`,
+            titulo: a.tipo_archivo === 'Otros' ? 'Archivo adicional adjuntado' : `${a.tipo_archivo} adjuntada`,
             fecha: fmtDateHora(a.fecha_creacion),
-            detalle: [quien ? `Por ${quien}` : null, a.nombre_archivo].filter(Boolean).join(' — ') || null,
+            detalle: [quien ? `Por ${quien}` : null, a.nombre_archivo, a.comentario ? `«${a.comentario}»` : null].filter(Boolean).join(' — ') || null,
             estado: 'done',
           })
         })
@@ -1484,6 +1486,8 @@ export default function SolicitudDetallePage() {
           editable={canEdit}
           tiposEditables={canFacturaPostAprobacion ? ['Factura XML', 'Factura PDF'] : undefined}
           showOtros
+          permitirAdicionales={canAdicionalesPostAprobacion}
+          eliminarAdicionales={userRole === ROLES.ADMIN && isAprobado}
           canDownloadAll={userRole === ROLES.VISUALIZADOR || userRole === ROLES.EVALUADOR}
           zipName={
             ([solicitud.razon_social, solicitud.numero_factura ?? solicitud.numero_rxh]

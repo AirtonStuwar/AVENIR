@@ -31,9 +31,11 @@ interface Props {
   zipName?: string           // nombre del ZIP y la carpeta interna (ej. código de la solicitud)
   showOtros?: boolean        // muestra la sección de "Archivos adicionales" (archivos sueltos + comentario opcional)
   tiposEditables?: string[]  // tipos que se pueden subir/reemplazar aunque `editable` sea false (ej. la factura de una solicitud ya aprobada)
+  permitirAdicionales?: boolean  // permite agregar "Archivos adicionales" (con comentario) aunque `editable` sea false (solicitud ya aprobada)
+  eliminarAdicionales?: boolean  // permite eliminar archivos adicionales aunque `editable` sea false (solo ADMIN)
 }
 
-export default function SolicitudArchivos({ solicitudId, editable, onChange, tiposVisibles, tiposOpcionales, canDownloadAll, zipName, showOtros, tiposEditables }: Props) {
+export default function SolicitudArchivos({ solicitudId, editable, onChange, tiposVisibles, tiposOpcionales, canDownloadAll, zipName, showOtros, tiposEditables, permitirAdicionales, eliminarAdicionales }: Props) {
   const [archivos,  setArchivos]  = useState<SolicitudArchivo[]>([])
   const [loading,   setLoading]   = useState(true)
   const [uploading, setUploading] = useState<string | null>(null)
@@ -136,6 +138,8 @@ export default function SolicitudArchivos({ solicitudId, editable, onChange, tip
   const tiposAMostrar: string[] = tiposVisibles ?? [...TIPOS]
 
   const otros = archivos.filter(a => a.tipo_archivo === TIPO_OTROS)
+  const puedeAgregarOtros   = editable || !!permitirAdicionales
+  const puedeEliminarOtros  = editable || !!eliminarAdicionales
 
   // Solo documentos visibles (excluye firmas u otros tipos internos)
   const descargables = archivos.filter(a => tiposAMostrar.includes(a.tipo_archivo ?? '') || a.tipo_archivo === TIPO_OTROS)
@@ -319,7 +323,7 @@ export default function SolicitudArchivos({ solicitudId, editable, onChange, tip
                 <button onClick={() => handleView(archivo)} className="p-1.5 rounded-lg text-blue-500 hover:bg-blue-100 transition-colors shrink-0" title="Ver documento">
                   <Eye size={13} />
                 </button>
-                {editable && (
+                {puedeEliminarOtros && (
                   <button onClick={() => handleDelete(archivo)} className="p-1.5 rounded-lg text-red-400 hover:bg-red-100 transition-colors shrink-0" title="Eliminar">
                     <Trash2 size={13} />
                   </button>
@@ -327,7 +331,7 @@ export default function SolicitudArchivos({ solicitudId, editable, onChange, tip
               </div>
             ))}
 
-            {editable && pendingOtro && (
+            {puedeAgregarOtros && pendingOtro && (
               <div className="rounded-xl border-2 border-dashed border-[#003D7D]/30 bg-[#003D7D]/[0.03] px-4 py-3 space-y-2">
                 <div className="flex items-center gap-2">
                   <FileText size={15} className="text-[#003D7D] shrink-0" />
@@ -356,7 +360,7 @@ export default function SolicitudArchivos({ solicitudId, editable, onChange, tip
               </div>
             )}
 
-            {editable && !pendingOtro && (
+            {puedeAgregarOtros && !pendingOtro && (
               <>
                 <input
                   ref={otroInputRef}
@@ -377,7 +381,7 @@ export default function SolicitudArchivos({ solicitudId, editable, onChange, tip
               </>
             )}
 
-            {!editable && otros.length === 0 && (
+            {!puedeAgregarOtros && otros.length === 0 && (
               <span className="text-xs text-gray-400 italic">Sin archivos adicionales</span>
             )}
           </div>
