@@ -408,7 +408,9 @@ export default function SolicitudDetallePage() {
   // La factura a veces llega DESPUES de aprobada/pagada: el dueño (y ADMIN) puede subir Factura XML/PDF y registrar sus
   // datos aunque la solicitud ya este Aprobada. Solo OC / pago a proveedores (no RxH, Otros ni Liberalidad).
   const isOC = !isRxH && !isOtros && !isLiberalidad
-  const canFacturaPostAprobacion = isAprobado && isOC && ((userRole === ROLES.USUARIO && isOwnSolicitud) || userRole === ROLES.ADMIN)
+  const canFacturaPostAprobacion = isAprobado && (isOC || isOtros) && ((userRole === ROLES.USUARIO && isOwnSolicitud) || userRole === ROLES.ADMIN)
+  // En "Otros" la factura es solo un adjunto (sin datos de factura): se muestra si se puede subir o si ya hay una
+  const facturaVisibleOtros = isOtros && (canFacturaPostAprobacion || archivosSubidos.some(a => a.tipo_archivo === 'Factura XML' || a.tipo_archivo === 'Factura PDF'))
   const canEditFactura  = !isRxH && !isOtros && (canEdit || canFacturaPostAprobacion) && ((userRole === ROLES.USUARIO && isOwnSolicitud) || userRole === ROLES.ADMIN)
   const showFacturaCard = !isRxH && !isOtros && (canEdit || canFacturaPostAprobacion || !!solicitud?.numero_factura || !!solicitud?.motivo_factura || !!solicitud?.fecha_emision_factura || archivosSubidos.some(a => a.tipo_archivo === 'Factura XML' || a.tipo_archivo === 'Factura PDF'))
 
@@ -495,7 +497,7 @@ export default function SolicitudDetallePage() {
     }
     // Factura que llega DESPUES de la aprobacion (antes o despues del pago): queda registrada con fecha y autor.
     // Los archivos subidos mientras estaba Pendiente/Observado forman parte de la creacion y no se listan aqui.
-    if (isAprobado && isOC) {
+    if (isAprobado && (isOC || isOtros)) {
       const desde = solicitud.fecha_aprobacion ?? ''
       archivosSubidos
         .filter(a => (a.tipo_archivo === 'Factura XML' || a.tipo_archivo === 'Factura PDF') && !!a.fecha_creacion && a.fecha_creacion >= desde)
@@ -1492,14 +1494,14 @@ export default function SolicitudDetallePage() {
           tiposVisibles={isRxH
             ? ['Sustento', 'Recibo Honorario', ...(solicitud.aplica_suspension ? ['Suspension'] : [])]
             : isOtros
-              ? ['Sustento', 'Documento Adicional']
+              ? ['Sustento', 'Documento Adicional', ...(facturaVisibleOtros ? ['Factura XML', 'Factura PDF'] : [])]
             : isLiberalidad
               ? ['Sustento']
               : undefined}
           tiposOpcionales={isRxH
             ? (solicitud.aplica_suspension ? ['Suspension'] : [])
             : isOtros
-              ? []
+              ? ['Factura XML', 'Factura PDF']
             : isLiberalidad
               ? ['Sustento']
               : sinIgv
