@@ -393,6 +393,8 @@ export default function SolicitudDetallePage() {
   )
   const tienePlanContable = !!solicitud?.plan_contable_id
   const canEnviar    = ((userRole === ROLES.USUARIO && isOwnSolicitud) || userRole === ROLES.ADMIN) && isPendiente && tieneDocsObligatorios && tienePlanContable
+  // Excepción puntual pedida por el usuario: esta solicitud "Otros" puede agregar líneas mientras esté Observada
+  const permiteLineaExtra = isObservado && solicitud?.codigo === 'OC-20261124-016'
   const canReenviarConta = isObservado && ((userRole === ROLES.USUARIO && isOwnSolicitud) || userRole === ROLES.ADMIN)
   const canCancelar  = ((userRole === ROLES.USUARIO && isOwnSolicitud) || userRole === ROLES.ADMIN) && isPendiente
   const canEvaluar   = (userRole === ROLES.EVALUADOR || userRole === ROLES.ADMIN) && isEnRevision
@@ -1368,7 +1370,7 @@ export default function SolicitudDetallePage() {
             </h2>
             <div className="flex items-center gap-3">
               {subtotal > 0 && <span className="text-sm font-bold text-[#003D7D]">{fmtMoney(totalConIgv, (solicitud?.moneda as 'PEN' | 'USD') ?? 'PEN')}</span>}
-              {canEdit && !((isLiberalidad || isOtros) && detalles.length >= 1) && (
+              {canEdit && (!((isLiberalidad || isOtros) && detalles.length >= 1) || permiteLineaExtra) && (
                 <button onClick={openAdd}
                   className="flex items-center gap-1.5 h-8 px-3 rounded-xl bg-[#003D7D] text-white text-xs font-medium hover:bg-[#002D5C] transition-all">
                   <Plus size={13} /> Agregar
