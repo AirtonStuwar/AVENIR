@@ -3,7 +3,7 @@
 --
 -- Conceptos que devuelve (columna `concepto`):
 --   Cuentan como pagado:  Proveedores (neto), Confirming repuesto, Detracciones (fecha de depósito),
---                         A rendir (adelanto), Reembolsos, Caja chica (gastos reembolsados), Devoluciones
+--                         Retenciones (fecha de pago; requiere docs/retencion_pagada.sql), A rendir (adelanto), Reembolsos, Caja chica (gastos reembolsados), Devoluciones
 --   Aparte, no suman:     Confirming sin reponer, Total de facturas (para comparar), Por pagar
 
 create or replace function public.get_finanzas_pagos()
@@ -76,6 +76,12 @@ begin
     union all
     select 'Confirming sin reponer', p.empresa, p.moneda, p.grp, p.fecha, p.importe
     from partes p where p.medio_pago = 'Confirming' and p.repuesto is null
+    union all
+    -- Retención pagada a SUNAT, en la fecha en que se pagó
+    select 'Retenciones', s.empresa, 'PEN', s.grp, r.fecha_pago_retencion,
+           case when s.moneda = 'USD' then r.monto_retencion_pagado_pen else s.retencion end
+    from sol s join public.solicitud r on r.id = s.solicitud_id
+    where r.retencion_pagada and r.fecha_pago_retencion is not null and s.retencion > 0
     union all
     -- La detracción siempre se deposita en soles
     select 'Detracciones', s.empresa, 'PEN', s.grp, s.fecha_pago_detraccion, s.detraccion

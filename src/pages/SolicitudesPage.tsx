@@ -12,6 +12,7 @@ import {
   enviarARevision,
   aprobarSolicitud,
   marcarDetraccionPagada,
+  marcarRetencionPagada,
 } from '../features/solicitud/services/solicitudService'
 import { marcarPagado } from '../features/solicitud/services/cuentaBancariaService'
 import { useAuthStore } from '../store/authStore'
@@ -75,7 +76,7 @@ export default function SolicitudesPage() {
     setMesAprobacion(mes)
   }
 
-  const handlePagoChange = (v: 'pendiente' | 'pagado' | null) => {
+  const handlePagoChange = (v: 'pendiente' | 'pagado' | 'retencion' | null) => {
     setPagoStore(v)
     setPagoFilter(v)
   }
@@ -269,7 +270,26 @@ export default function SolicitudesPage() {
   const selectedDetraccionPendiente = data.filter(s =>
     selectedIds.has(s.id) && !!s.detraccion_id && !s.detraccion_pagada)
 
+  const selectedRetencionPendiente = data.filter(s =>
+    selectedIds.has(s.id) && (s.monto_retencion ?? 0) > 0 && !s.retencion_pagada
+    && (s.moneda ?? 'PEN') !== 'USD'   // en dolares se marca desde el detalle, porque pide el monto en soles
+    && (s.estado_soli?.nombre === 'Aprobado' || s.estado_soli?.nombre === 'Observado'))
+
   const [bulkPagoOpen, setBulkPagoOpen] = useState(false)
+  const [bulkRetOpen,  setBulkRetOpen]  = useState(false)
+
+  const handleBulkRetencionConfirm = async (cuentaId: number, fechaPago: string) => {
+    const results = await Promise.allSettled(
+      selectedRetencionPendiente.map(s => marcarRetencionPagada(s.id, fechaPago, cuentaId))
+    )
+    const ok   = results.filter(r => r.status === 'fulfilled').length
+    const fail = results.filter(r => r.status === 'rejected').length
+    if (ok > 0)   toast.success(`${ok} retención${ok > 1 ? 'es' : ''} marcada${ok > 1 ? 's' : ''} como pagada${ok > 1 ? 's' : ''}`)
+    if (fail > 0) toast.error(`${fail} no se pudo${fail > 1 ? 'n' : ''} marcar`)
+    setBulkRetOpen(false)
+    setSelectedIds(new Set())
+    refresh()
+  }
   const [bulkDetOpen,  setBulkDetOpen]  = useState(false)
 
   const handleBulkPagoConfirm = async (cuentaId: number, fechaPago: string) => {
@@ -404,6 +424,16 @@ export default function SolicitudesPage() {
             </button>
           )}
 
+          {canMarcarPago && selectedRetencionPendiente.length > 0 && (
+            <button
+              onClick={() => setBulkRetOpen(true)}
+              disabled={bulkLoading}
+              className="flex items-center gap-1.5 h-8 px-3.5 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 disabled:opacity-50 transition-colors"
+            >
+              <Landmark size={12} /> Marcar retención pagada ({selectedRetencionPendiente.length})
+            </button>
+          )}
+
           <button
             onClick={() => setSelectedIds(new Set())}
             disabled={bulkLoading}
@@ -473,6 +503,15 @@ export default function SolicitudesPage() {
         cantidad={selectedPorPagar.length}
         onConfirm={handleBulkPagoConfirm}
         onCancel={() => setBulkPagoOpen(false)}
+      />
+
+      <BulkPagoModal
+        open={bulkRetOpen}
+        title="Marcar retención pagada (masivo)"
+        description={`Se registrará la fecha en que se pagó a SUNAT la retención de las ${selectedRetencionPendiente.length} solicitudes seleccionadas.`}
+        cantidad={selectedRetencionPendiente.length}
+        onConfirm={handleBulkRetencionConfirm}
+        onCancel={() => setBulkRetOpen(false)}
       />
 
       <BulkPagoModal

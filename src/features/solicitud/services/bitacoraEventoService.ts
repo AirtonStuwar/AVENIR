@@ -7,7 +7,7 @@ export type ModuloBitacora = 'solicitud' | 'arendir' | 'reembolso' | 'caja_chica
 
 export interface BitacoraEvento {
   id: number
-  tipo: 'creacion' | 'estado' | 'pago' | 'pago_anulado' | 'pago_parcial' | 'factura_archivo' | 'factura_datos' | 'programacion' | 'anexo' | 'anexo_eliminado' | 'gasto_corregido'
+  tipo: 'creacion' | 'estado' | 'pago' | 'pago_anulado' | 'pago_parcial' | 'factura_archivo' | 'factura_datos' | 'programacion' | 'anexo' | 'anexo_eliminado' | 'gasto_corregido' | 'retencion'
   estado_anterior: string | null
   estado_nuevo: string | null
   usuario_id: string | null
@@ -89,6 +89,7 @@ export function pasosDesdeEventos(modulo: ModuloBitacora, eventos: BitacoraEvent
       case 'pago': titulo = modulo === 'arendir' ? 'Dinero entregado' : 'Pagada'; break
       case 'pago_anulado': titulo = 'Pago anulado (marcado por error)'; warn = true; break
       case 'pago_parcial': titulo = 'Pago parcial registrado'; break
+      case 'retencion': titulo = 'Retención pagada a SUNAT'; break
       case 'factura_archivo': titulo = 'Factura XML/PDF adjuntada'; break
       case 'factura_datos': titulo = 'Datos de factura registrados'; break
       case 'anexo': titulo = 'Anexo agregado al sustento'; break
@@ -104,7 +105,7 @@ export function pasosDesdeEventos(modulo: ModuloBitacora, eventos: BitacoraEvent
     const partes: string[] = []
     if ((e.tipo === 'factura_archivo' || e.tipo === 'anexo' || e.tipo === 'anexo_eliminado' || e.tipo === 'gasto_corregido') && e.detalle) partes.push(e.detalle)
     if (e.tipo === 'factura_datos' && e.detalle) partes.push(`N° ${e.detalle}`)
-    if ((e.tipo === 'pago_parcial' || e.tipo === 'pago_anulado' || e.tipo === 'programacion') && e.detalle) partes.push(e.detalle)
+    if ((e.tipo === 'pago_parcial' || e.tipo === 'pago_anulado' || e.tipo === 'programacion' || e.tipo === 'retencion') && e.detalle) partes.push(e.detalle)
     if (quien) partes.push(e.tipo === 'creacion' || e.tipo === 'estado' ? `Por ${quien}` : `Registrado por ${quien}`)
     if (e.comentario) partes.push(`Motivo: ${e.comentario}`)
     return {

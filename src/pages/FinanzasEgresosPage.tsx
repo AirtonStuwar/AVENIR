@@ -25,6 +25,7 @@ const TEXTO_CONCEPTO: Record<ConceptoPagado, string> = {
   'Proveedores': 'Proveedores (neto de solicitudes)',
   'Confirming repuesto': 'Confirming repuesto',
   'Detracciones': 'Detracciones depositadas',
+  'Retenciones': 'Retenciones pagadas a SUNAT',
   'A rendir': 'A rendir (adelantos entregados)',
   'Reembolsos': 'Reembolsos',
   'Caja chica': 'Caja chica (gastos reembolsados)',

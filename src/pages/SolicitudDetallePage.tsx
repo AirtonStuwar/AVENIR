@@ -9,7 +9,7 @@ import {
   enviarARevision, cancelarSolicitud, marcarEvaluado, devolverSolicitud, aprobarSolicitud, rechazarSolicitud,
   observarSolicitud, reenviarAContabilidad,
   getArchivosBySolicitud, getArchivoUrl,
-  updateSolicitud, duplicarSolicitud, uploadFirma, getUsuarioById, marcarDetraccionPagada,
+  updateSolicitud, duplicarSolicitud, uploadFirma, getUsuarioById, marcarDetraccionPagada, marcarRetencionPagada,
   getPlanContable, registrarDatosFactura, getNombresUsuarios,
   programarAprobacion, quitarProgramacion,
 } from '../features/solicitud/services/solicitudService'
@@ -202,6 +202,7 @@ export default function SolicitudDetallePage() {
   const [evaluarOpen,        setEvaluarOpen]        = useState(false)
   const [pagoOpen,           setPagoOpen]           = useState(false)
   const [detPagoOpen,        setDetPagoOpen]        = useState(false)
+  const [retPagoOpen,        setRetPagoOpen]        = useState(false)
 
   // Firma modal
   const [firmaOpen,      setFirmaOpen]      = useState(false)
@@ -405,6 +406,9 @@ export default function SolicitudDetallePage() {
   const programada   = !!solicitud && estaProgramada(solicitud)
   const canEncuestar    = isAprobado && !isRxH && ((userRole === ROLES.USUARIO && isOwnSolicitud) || userRole === ROLES.ADMIN)
   const canMarcarPagado        = isAprobado && !solicitud?.fecha_pago && (userRole === ROLES.VISUALIZADOR || userRole === ROLES.ADMIN)
+  const tieneRetencion         = (solicitud?.monto_retencion ?? 0) > 0
+  const canMarcarRetencionPag  = isAprobado && tieneRetencion && !solicitud?.retencion_pagada
+                                 && (userRole === ROLES.VISUALIZADOR || userRole === ROLES.ADMIN)
   const canMarcarDetraccionPag = isAprobado && !!solicitud?.detraccion_id && !solicitud?.detraccion_pagada
                                  && (userRole === ROLES.VISUALIZADOR || userRole === ROLES.ADMIN)
   // La factura a veces llega DESPUES de aprobada/pagada: el dueño (y ADMIN) puede subir Factura XML/PDF y registrar sus
@@ -772,6 +776,20 @@ export default function SolicitudDetallePage() {
       await reload(id!)
     } catch {
       toast.error('Error al marcar la detracción como pagada')
+    }
+  }
+
+  const handleConfirmRetencionPago = async (
+    cuentaId: number, fechaPago: string, _cheque?: unknown, _monto?: number, _confirming?: unknown, montoSoles?: number,
+  ) => {
+    if (!solicitud?.id) return
+    try {
+      await marcarRetencionPagada(solicitud.id, fechaPago, cuentaId, montoSoles)
+      toast.success('Retención marcada como pagada')
+      setRetPagoOpen(false)
+      await reload(id!)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Error al marcar la retención como pagada')
     }
   }
 
@@ -1827,6 +1845,37 @@ export default function SolicitudDetallePage() {
           </div>
         )}
 
+        {/* ── RETENCIÓN (pago a SUNAT) ── */}
+        {tieneRetencion && (isAprobado || solicitud.retencion_pagada) && (
+          <div className="bg-white rounded-2xl border border-gray-200 shadow-sm px-6 py-4 flex items-center gap-3 flex-wrap">
+            <CheckCircle size={15} className="text-rose-600" />
+            <h2 className="text-sm font-semibold text-rose-700 uppercase tracking-wide">Retención</h2>
+            <span className="text-sm font-bold text-gray-900">
+              {fmtMoney(solicitud.monto_retencion ?? 0, (solicitud.moneda as 'PEN' | 'USD') ?? 'PEN')}
+            </span>
+            <span className="ml-auto flex items-center gap-2">
+              {solicitud.retencion_pagada ? (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700">
+                  <CheckCircle size={11} /> Ret. pagada {fmtDate(solicitud.fecha_pago_retencion)}
+                  {solicitud.monto_retencion_pagado_pen != null && ` · ${fmtMoney(solicitud.monto_retencion_pagado_pen, 'PEN')}`}
+                </span>
+              ) : (
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-700">
+                  Pendiente de pago a SUNAT
+                </span>
+              )}
+              {canMarcarRetencionPag && (
+                <button
+                  onClick={() => setRetPagoOpen(true)}
+                  className="flex items-center gap-1.5 h-7 px-3 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 transition-colors"
+                >
+                  Marcar retención pagada
+                </button>
+              )}
+            </span>
+          </div>
+        )}
+
         {/* ── PAGOS EN PARTES (solo Factura con Valorización con pagos registrados) ── */}
         {isValorizacion && solicitud && pagos.length > 0 && (
           <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
@@ -1920,7 +1969,7 @@ export default function SolicitudDetallePage() {
 
         {/* ── BITÁCORA ── */}
         <BitacoraEventos modulo="solicitud" registroId={solicitud.id}
-          marker={`${solicitud.estado_id}|${solicitud.fecha_pago}|${solicitud.monto_pagado}|${solicitud.factura_datos_fecha}|${archivosSubidos.length}`}
+          marker={`${solicitud.estado_id}|${solicitud.fecha_pago}|${solicitud.fecha_pago_retencion}|${solicitud.monto_pagado}|${solicitud.factura_datos_fecha}|${archivosSubidos.length}`}
           fallback={bitacoraPasos} />
 
         {/* ── ENCUESTA PROVEEDOR ── */}
@@ -1981,6 +2030,16 @@ export default function SolicitudDetallePage() {
         description="Selecciona la cuenta bancaria desde la cual se pagó la detracción al Banco de la Nación."
         onConfirm={handleConfirmDetraccionPago}
         onCancel={() => setDetPagoOpen(false)}
+      />
+
+      <PagoModal
+        open={retPagoOpen}
+        proyectoId={solicitud?.proyecto_id ?? null}
+        title="Marcar retención pagada"
+        solesPorUsd={solicitud?.moneda === 'USD' ? (solicitud.monto_retencion ?? 0) : undefined}
+        description="Indica la fecha en que se pagó la retención a SUNAT y la cuenta desde la que se pagó."
+        onConfirm={handleConfirmRetencionPago}
+        onCancel={() => setRetPagoOpen(false)}
       />
 
       <CorreccionModal

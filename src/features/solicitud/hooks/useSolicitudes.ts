@@ -47,7 +47,7 @@ export function useSolicitudes(filtrosIniciales: SolicitudFiltros = {}) {
     setFiltros((f) => ({ ...f, proyecto_id: proyecto_id ?? undefined, page: 1 }))
   const setMesAprobacion = (mes: number | null) =>
     setFiltros((f) => ({ ...f, mes_aprobacion: mes ?? undefined, page: 1 }))
-  const setPagoFilter = (pago: 'pendiente' | 'pagado' | null) =>
+  const setPagoFilter = (pago: 'pendiente' | 'pagado' | 'retencion' | null) =>
     setFiltros((f) => ({ ...f, pagoFilter: pago ?? undefined, page: 1 }))
   const setMonedaFilter = (moneda: 'PEN' | 'USD' | null) =>
     setFiltros((f) => ({ ...f, monedaFilter: moneda ?? undefined, page: 1 }))

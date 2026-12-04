@@ -78,8 +78,8 @@ interface Props {
   onMesAprobacionChange?: (mes: number | null) => void
   proyectoFilter?: number | null
   onProyectoFilterChange?: (id: number | null) => void
-  pagoFilter?: 'pendiente' | 'pagado' | null
-  onPagoFilterChange?: (v: 'pendiente' | 'pagado' | null) => void
+  pagoFilter?: 'pendiente' | 'pagado' | 'retencion' | null
+  onPagoFilterChange?: (v: 'pendiente' | 'pagado' | 'retencion' | null) => void
   monedaFilter?: 'PEN' | 'USD' | null
   onMonedaFilterChange?: (v: 'PEN' | 'USD' | null) => void
   areaFilter?: number | null
@@ -250,12 +250,13 @@ export default function SolicitudesTable({
           {onPagoFilterChange && (
             <select
               value={pagoFilter ?? ''}
-              onChange={e => onPagoFilterChange(e.target.value ? e.target.value as 'pendiente' | 'pagado' : null)}
+              onChange={e => onPagoFilterChange(e.target.value ? e.target.value as 'pendiente' | 'pagado' | 'retencion' : null)}
               className="h-9 flex-1 sm:flex-none rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm text-gray-600 focus:outline-none focus:ring-2 focus:ring-[#003D7D]/20 min-w-0"
             >
               <option value="">Pago: Todos</option>
               <option value="pendiente">Por pagar</option>
               <option value="pagado">Pagados</option>
+              {showMontoPago && <option value="retencion">Retención pendiente</option>}
             </select>
           )}
 
@@ -464,9 +465,15 @@ export default function SolicitudesTable({
                         <td className="px-4 py-3 whitespace-nowrap text-xs">
                           {(() => {
                             const det = montoDetraccionORetencion(s)
-                            return det
-                              ? <span className="font-medium text-amber-700">{fmtMoney(det.monto, det.moneda)}</span>
-                              : <span className="text-gray-300">—</span>
+                            if (!det) return <span className="text-gray-300">—</span>
+                            return (
+                              <>
+                                <span className="font-medium text-amber-700">{fmtMoney(det.monto, det.moneda)}</span>
+                                {s.retencion_pagada && (
+                                  <span className="block text-[11px] text-emerald-700">Ret. pagada {fmtDate(s.fecha_pago_retencion)}</span>
+                                )}
+                              </>
+                            )
                           })()}
                         </td>
                       </>

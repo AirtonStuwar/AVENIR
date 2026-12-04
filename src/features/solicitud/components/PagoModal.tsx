@@ -12,15 +12,16 @@ interface Props {
   // cheque solo llega cuando permitirCheque=true y Contabilidad eligio "Cheque de gerencia"
   // monto solo llega cuando se paso montoPendiente (Factura con Valorizacion: se puede pagar en partes)
   // confirming solo llega cuando permitirConfirming=true y Contabilidad eligio "Confirming": en ese caso cuentaId viene en 0 (no hay cuenta)
-  onConfirm: (cuentaId: number, fechaPago: string, cheque?: { numero: string } | null, monto?: number, confirming?: { entidad: string; vencimiento: string } | null) => Promise<void>
+  onConfirm: (cuentaId: number, fechaPago: string, cheque?: { numero: string } | null, monto?: number, confirming?: { entidad: string; vencimiento: string } | null, montoSoles?: number) => Promise<void>
   onCancel: () => void
   permitirCheque?: boolean   // solo Devolucion de Cliente por ahora
   permitirConfirming?: boolean   // solo Factura con Valorizacion
   montoPendiente?: number    // si viene, pide el monto de ESTE pago (por defecto todo lo pendiente) y permite pagar en partes
   simbolo?: string           // simbolo de moneda para mostrar el monto pendiente
+  solesPorUsd?: number       // si viene (importe en dolares), pide cuanto se pago en soles (retencion a SUNAT)
 }
 
-export default function PagoModal({ open, proyectoId, title, description, onConfirm, onCancel, permitirCheque, permitirConfirming, montoPendiente, simbolo }: Props) {
+export default function PagoModal({ open, proyectoId, title, description, onConfirm, onCancel, permitirCheque, permitirConfirming, montoPendiente, simbolo, solesPorUsd }: Props) {
   const [cuentas, setCuentas]     = useState<CuentaBancaria[]>([])
   const [loading, setLoading]     = useState(false)
   const [saving, setSaving]       = useState(false)
@@ -33,6 +34,7 @@ export default function PagoModal({ open, proyectoId, title, description, onConf
   const [esCheque, setEsCheque]       = useState(false)
   const [numeroCheque, setNumeroCheque] = useState('')
   const [montoTxt, setMontoTxt]       = useState('')
+  const [solesTxt, setSolesTxt]       = useState('')
   const [esConfirming, setEsConfirming] = useState(false)
   const [entidad, setEntidad]           = useState('')
   const [vencimiento, setVencimiento]   = useState('')
@@ -48,6 +50,7 @@ export default function PagoModal({ open, proyectoId, title, description, onConf
     setEsConfirming(false)
     setEntidad('')
     setVencimiento('')
+    setSolesTxt('')
     setMontoTxt(montoPendiente != null ? String(Math.round(montoPendiente * 100) / 100) : '')
     setLoading(true)
     getCuentasByProyecto(proyectoId)
@@ -71,6 +74,8 @@ export default function PagoModal({ open, proyectoId, title, description, onConf
       if (!monto || monto <= 0) { toast.error('Ingresa el monto de este pago'); return }
       if (monto > Math.round(montoPendiente! * 100) / 100 + 0.005) { toast.error(`El monto supera lo pendiente (${simbolo ?? ''}${fmtM(montoPendiente!)})`); return }
     }
+    const montoSoles = solesPorUsd != null ? Math.round(parseFloat(solesTxt) * 100) / 100 : undefined
+    if (solesPorUsd != null && !(montoSoles! > 0)) { toast.error('Ingresa el monto pagado en soles'); return }
     setSaving(true)
     try {
       await onConfirm(
@@ -78,6 +83,7 @@ export default function PagoModal({ open, proyectoId, title, description, onConf
         permitirCheque && esCheque ? { numero: numeroCheque.trim() } : null,
         monto,
         confirming ? { entidad: entidad.trim(), vencimiento } : null,
+        montoSoles,
       )
     } finally {
       setSaving(false)
@@ -193,6 +199,16 @@ export default function PagoModal({ open, proyectoId, title, description, onConf
               <p className="text-[11px] text-gray-400 mt-1">
                 Pendiente de pago: <strong>{simbolo ?? ''}{fmtM(montoPendiente!)}</strong>. Si pagas menos, quedará como pago parcial y podrás registrar el resto con otra cuenta.
               </p>
+            </div>
+          )}
+
+          {solesPorUsd != null && (
+            <div>
+              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">
+                Monto pagado en soles (S/) <span className="text-red-500">*</span>
+              </label>
+              <input type="number" step="0.01" min="0" className={INPUT} value={solesTxt} onChange={e => setSolesTxt(e.target.value)} />
+              <p className="text-[11px] text-gray-400 mt-1">La retención es de $ {fmtM(solesPorUsd)}. Escribe lo que se pagó a SUNAT en soles.</p>
             </div>
           )}
 

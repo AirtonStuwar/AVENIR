@@ -4,7 +4,7 @@ export type Moneda = 'PEN' | 'USD'
 
 // Conceptos que SÍ son dinero salido (en este orden se muestran en el desglose)
 export const CONCEPTOS_PAGADOS = [
-  'Proveedores', 'Confirming repuesto', 'Detracciones',
+  'Proveedores', 'Confirming repuesto', 'Detracciones', 'Retenciones',
   'A rendir', 'Reembolsos', 'Caja chica', 'Devoluciones',
 ] as const
 

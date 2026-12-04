@@ -51,6 +51,9 @@ export interface ReporteRow {
   cuenta_pago:    string | null
   fecha_pago_detraccion: string | null
   cuenta_pago_detraccion: string | null
+  fecha_pago_retencion?: string | null
+  cuenta_pago_retencion?: string | null
+  retencion_pagada_pen?: number | null
   // Plan contable (sin tipo de gasto ni código Starsoft)
   pc_cuenta_contable: string | null
   pc_nombre_cuenta:   string | null
@@ -135,7 +138,7 @@ async function fetchSolicitudes(filtros: ReporteFiltros): Promise<ReporteRow[]> 
       'id, codigo, tipo_id, usuario_creador, razon_social, ruc, moneda, aplica_igv, igv_porcentaje',
       'numero_factura, numero_rxh, porcentaje_retencion, monto_retencion',
       'detraccion_id, monto_detraccion, monto_fondo_garantia, monto_exonerado, fecha_aprobacion, fecha_creacion, fecha_requerida, fecha_emision_factura, fecha_pago',
-      'cuenta_pago_id, fecha_pago_detraccion, cuenta_pago_detraccion_id',
+      'cuenta_pago_id, fecha_pago_detraccion, cuenta_pago_detraccion_id, fecha_pago_retencion, cuenta_pago_retencion_id, monto_retencion_pagado_pen',
       'proyecto_id, proyecto_partida_id',
       'banco, numero_cuenta, cuenta_detracciones, contacto_correo',
       'estado_soli:estado_id(nombre)',
@@ -161,6 +164,7 @@ async function fetchSolicitudes(filtros: ReporteFiltros): Promise<ReporteRow[]> 
     monto_detraccion: number | null; monto_fondo_garantia: number | null; monto_exonerado: number | null; fecha_aprobacion: string | null
     fecha_creacion: string | null; fecha_requerida: string | null; fecha_emision_factura: string | null; fecha_pago: string | null
     cuenta_pago_id: number | null; fecha_pago_detraccion: string | null; cuenta_pago_detraccion_id: number | null
+    fecha_pago_retencion: string | null; cuenta_pago_retencion_id: number | null; monto_retencion_pagado_pen: number | null
     banco: string | null; numero_cuenta: string | null; cuenta_detracciones: string | null; contacto_correo: string | null
     estado_soli: { nombre: string } | null
     solicitud_tipo: { nombre: string } | null
@@ -271,6 +275,11 @@ async function fetchSolicitudes(filtros: ReporteFiltros): Promise<ReporteRow[]> 
       cuenta_pago:  cuentasPorSol[s.id] ?? (s.cuenta_pago_id ? (cuentaMap[s.cuenta_pago_id] ?? null) : null),
       fecha_pago_detraccion: s.fecha_pago_detraccion,
       cuenta_pago_detraccion: s.cuenta_pago_detraccion_id ? (cuentaMap[s.cuenta_pago_detraccion_id] ?? null) : null,
+      fecha_pago_retencion: s.fecha_pago_retencion,
+      retencion_pagada_pen: s.fecha_pago_retencion
+        ? ((s.moneda ?? 'PEN') === 'USD' ? s.monto_retencion_pagado_pen : s.monto_retencion)
+        : null,
+      cuenta_pago_retencion: s.cuenta_pago_retencion_id ? (cuentaMap[s.cuenta_pago_retencion_id] ?? null) : null,
       arc_contrato:   arcs.has('Contrato'),
       arc_sustento:   arcs.has('Sustento'),
       arc_cotizacion: arcs.has('Cotizacion'),
@@ -727,6 +736,9 @@ export async function exportarReporteExcel(
     { header: 'CUENTA DE PAGO',  key: 'cuenta_pago',     width: 24 },
     { header: 'F. PAGO DETRACCIÓN',     key: 'fecha_pago_detraccion',  width: 16 },
     { header: 'CUENTA PAGO DETRACCIÓN', key: 'cuenta_pago_detraccion', width: 24 },
+    { header: 'F. PAGO RETENCIÓN',      key: 'fecha_pago_retencion',   width: 16 },
+    { header: 'RETENCIÓN PAGADA S/.',   key: 'retencion_pagada_pen',   width: 18 },
+    { header: 'CUENTA PAGO RETENCIÓN',  key: 'cuenta_pago_retencion',  width: 24 },
     { header: 'CONTRATO',        key: 'arc_contrato',    width: 10 },
     { header: 'SUSTENTO',        key: 'arc_sustento',    width: 10 },
     { header: 'COTIZACIÓN',      key: 'arc_cotizacion',  width: 10 },
@@ -817,6 +829,9 @@ export async function exportarReporteExcel(
       row.cuenta_pago,
       fmtDate(row.fecha_pago_detraccion),
       row.cuenta_pago_detraccion,
+      fmtDate(row.fecha_pago_retencion ?? null),
+      row.retencion_pagada_pen ?? null,
+      row.cuenta_pago_retencion ?? null,
       row.arc_contrato   ? 'SI' : '',
       row.arc_sustento   ? 'SI' : '',
       row.arc_cotizacion ? 'SI' : '',

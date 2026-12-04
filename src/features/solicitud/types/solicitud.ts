@@ -103,6 +103,12 @@ export interface Solicitud {
   detraccion_pagada: boolean
   fecha_pago_detraccion: string | null
   cuenta_pago_detraccion_id: number | null
+  // Pago de la retencion a SUNAT: va aparte y despues de pagar al proveedor; lo marca Contabilidad o ADMIN
+  retencion_pagada: boolean
+  fecha_pago_retencion: string | null
+  cuenta_pago_retencion_id: number | null
+  usuario_pago_retencion?: string | null
+  monto_retencion_pagado_pen?: number | null   // solo documentos en dolares: la retencion se paga en soles
   aplica_igv: boolean
   // % de IGV de la factura (18 por defecto; ej. 10.5 en restaurantes/hoteles). Solo se usa si aplica_igv es true.
   igv_porcentaje?: number | null
@@ -181,6 +187,11 @@ export type SolicitudInsert = Omit<
   | 'detraccion_pagada'      // lo marca contabilidad
   | 'fecha_pago_detraccion'  // lo marca contabilidad
   | 'cuenta_pago_detraccion_id' // lo marca contabilidad
+  | 'retencion_pagada'       // lo marca contabilidad
+  | 'fecha_pago_retencion'
+  | 'cuenta_pago_retencion_id'
+  | 'usuario_pago_retencion'
+  | 'monto_retencion_pagado_pen'
   | 'detalles'               // se reemplaza por SolicitudDetalleInsert[]
 > & {
     detalles?: SolicitudDetalleInsert[]
@@ -211,7 +222,7 @@ export interface SolicitudFiltros {
   estado_id?: number | null
   estadoNombre?: string | null
   mes_aprobacion?: number | null
-  pagoFilter?: 'pendiente' | 'pagado' | null
+  pagoFilter?: 'pendiente' | 'pagado' | 'retencion' | null
   monedaFilter?: 'PEN' | 'USD' | null
   areaId?: number | null
   ordenVencimiento?: boolean

@@ -15,7 +15,7 @@ const SOL_SEL = [
   'usuario_creador, fecha_aprobacion, usuario_aprobador, comentario_gerencia',
   'numero_factura, monto_total, plan_contable_id, usuario_evaluador, fecha_evaluacion, fecha_devolucion_evaluador, moneda',
   'numero_rxh, periodo_servicio, porcentaje_retencion, monto_retencion, aplica_suspension',
-  'detraccion_id, monto_detraccion, monto_fondo_garantia, monto_exonerado, proyecto_partida_id, fecha_pago, cuenta_pago_id, usuario_pago, monto_pagado, detraccion_pagada, fecha_pago_detraccion, cuenta_pago_detraccion_id, aplica_igv, igv_porcentaje, factura_datos_usuario, factura_datos_fecha, aprobar_desde, programacion_motivo, programacion_usuario, programacion_fecha',
+  'detraccion_id, monto_detraccion, monto_fondo_garantia, monto_exonerado, proyecto_partida_id, fecha_pago, cuenta_pago_id, usuario_pago, monto_pagado, detraccion_pagada, fecha_pago_detraccion, cuenta_pago_detraccion_id, retencion_pagada, fecha_pago_retencion, cuenta_pago_retencion_id, usuario_pago_retencion, monto_retencion_pagado_pen, aplica_igv, igv_porcentaje, factura_datos_usuario, factura_datos_fecha, aprobar_desde, programacion_motivo, programacion_usuario, programacion_fecha',
   'proyecto:proyecto_id(id,nombre,ruc,direccion,presupuesto)',
   'proyecto_partida:proyecto_partida_id(id,nombre,presupuesto_pen,presupuesto_usd)',
   'detraccion:detraccion_id(id,codigo,concepto,porcentaje,monto_minimo)',
@@ -220,6 +220,10 @@ export async function getSolicitudes(filtros: SolicitudFiltros = {}): Promise<So
     query = query.is('fecha_pago', null).not('estado_id', 'is', null)
   } else if (pagoFilter === 'pagado') {
     query = query.not('fecha_pago', 'is', null)
+  } else if (pagoFilter === 'retencion') {
+    // Aprobadas con retencion que todavia no se ha pagado a SUNAT
+    const ids = await resolveEstadoIds(['Aprobado', 'Observado'])
+    query = query.gt('monto_retencion', 0).eq('retencion_pagada', false).in('estado_id', ids)
   }
   if (monedaFilter) {
     query = query.eq('moneda', monedaFilter)
@@ -331,6 +335,20 @@ export async function marcarDetraccionPagada(id: number, fechaPago: string, cuen
     .update({ detraccion_pagada: true, fecha_pago_detraccion: fechaPago, cuenta_pago_detraccion_id: cuentaPagoDetraccionId })
     .eq('id', id)
   if (error) throw error
+}
+
+export async function marcarRetencionPagada(id: number, fechaPago: string, cuentaId: number, montoSoles?: number): Promise<void> {
+  const { data, error } = await supabase
+    .from('solicitud')
+    .update({
+      retencion_pagada: true, fecha_pago_retencion: fechaPago, cuenta_pago_retencion_id: cuentaId,
+      ...(montoSoles != null && { monto_retencion_pagado_pen: montoSoles }),
+    })
+    .eq('id', id)
+    .eq('retencion_pagada', false)
+    .select('id')
+  if (error) throw new Error(error.message)
+  if (!data?.length) throw new Error('La retención ya estaba marcada como pagada. Recarga la página.')
 }
 
 export async function getDetracciones(): Promise<Detraccion[]> {

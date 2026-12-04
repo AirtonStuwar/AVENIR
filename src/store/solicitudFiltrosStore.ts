@@ -4,7 +4,7 @@ interface SolicitudFiltrosState {
   proyectoFilter: number | null
   areaFilter: number | null
   mesAprobacion: number | null
-  pagoFilter: 'pendiente' | 'pagado' | null
+  pagoFilter: 'pendiente' | 'pagado' | 'retencion' | null
   monedaFilter: 'PEN' | 'USD' | null
   ordenVencimiento: boolean
   estadoNombre: string | null
@@ -12,7 +12,7 @@ interface SolicitudFiltrosState {
   setProyectoFilter: (v: number | null) => void
   setAreaFilter: (v: number | null) => void
   setMesAprobacion: (v: number | null) => void
-  setPagoFilter: (v: 'pendiente' | 'pagado' | null) => void
+  setPagoFilter: (v: 'pendiente' | 'pagado' | 'retencion' | null) => void
   setMonedaFilter: (v: 'PEN' | 'USD' | null) => void
   setOrdenVencimiento: (v: boolean) => void
   setEstadoNombre: (v: string | null) => void
