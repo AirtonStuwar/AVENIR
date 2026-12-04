@@ -42,6 +42,7 @@ export interface ReporteRow {
   cuenta_detracciones: string | null
   detraccion:     number
   retencion:      number
+  retencion_usd?: number
   girar_usd:      number
   girar_pen:      number
   banco:          string | null
@@ -136,7 +137,7 @@ async function fetchSolicitudes(filtros: ReporteFiltros): Promise<ReporteRow[]> 
     .from('solicitud')
     .select([
       'id, codigo, tipo_id, usuario_creador, razon_social, ruc, moneda, aplica_igv, igv_porcentaje',
-      'numero_factura, numero_rxh, porcentaje_retencion, monto_retencion',
+      'numero_factura, numero_rxh, porcentaje_retencion, monto_retencion, monto_retencion_pen',
       'detraccion_id, monto_detraccion, monto_fondo_garantia, monto_exonerado, fecha_aprobacion, fecha_creacion, fecha_requerida, fecha_emision_factura, fecha_pago',
       'cuenta_pago_id, fecha_pago_detraccion, cuenta_pago_detraccion_id, fecha_pago_retencion, cuenta_pago_retencion_id, monto_retencion_pagado_pen',
       'proyecto_id, proyecto_partida_id',
@@ -160,7 +161,7 @@ async function fetchSolicitudes(filtros: ReporteFiltros): Promise<ReporteRow[]> 
     id: number; codigo: string | null; usuario_creador: string | null
     razon_social: string | null; ruc: string | null; moneda: string | null; aplica_igv: boolean; igv_porcentaje: number | null
     numero_factura: string | null; numero_rxh: string | null
-    porcentaje_retencion: number | null; monto_retencion: number | null
+    porcentaje_retencion: number | null; monto_retencion: number | null; monto_retencion_pen: number | null
     monto_detraccion: number | null; monto_fondo_garantia: number | null; monto_exonerado: number | null; fecha_aprobacion: string | null
     fecha_creacion: string | null; fecha_requerida: string | null; fecha_emision_factura: string | null; fecha_pago: string | null
     cuenta_pago_id: number | null; fecha_pago_detraccion: string | null; cuenta_pago_detraccion_id: number | null
@@ -265,8 +266,10 @@ async function fetchSolicitudes(filtros: ReporteFiltros): Promise<ReporteRow[]> 
       detraccion_porcentaje: s.detraccion?.porcentaje ?? null,
       cuenta_detracciones: s.cuenta_detracciones,
       detraccion:   detrac,
-      retencion:    isPEN ? reten : 0,
-      girar_usd:    isPEN ? 0 : Math.round((total - detracUSD) * 100) / 100 - fondoGarantia,
+      // En dólares la retención se descuenta del giro en dólares y se paga a SUNAT en soles
+      retencion:    isPEN ? reten : Number(s.monto_retencion_pen ?? 0),
+      retencion_usd: isPEN ? 0 : reten,
+      girar_usd:    isPEN ? 0 : Math.round((total - detracUSD - reten - fondoGarantia) * 100) / 100,
       girar_pen:    isPEN ? total - detrac - reten - fondoGarantia : 0,
       banco:        s.banco,
       cuenta:       s.numero_cuenta,
@@ -726,6 +729,7 @@ export async function exportarReporteExcel(
     { header: 'TOTAL $',         key: 'total_usd',       width: 13 },
     { header: 'TOTAL S/.',       key: 'total_pen',       width: 13 },
     { header: 'DETRACCIÓN S/.',  key: 'detraccion',      width: 14 },
+    { header: 'RETENCIÓN $',     key: 'retencion_usd',   width: 13 },
     { header: 'RETENCIÓN S/.',   key: 'retencion',       width: 14 },
     { header: 'GIRAR $',         key: 'girar_usd',       width: 13 },
     { header: 'GIRAR S/.',       key: 'girar_pen',       width: 13 },
@@ -782,7 +786,7 @@ export async function exportarReporteExcel(
 
   const NUMERIC_KEYS = new Set([
     'subtotal_usd', 'subtotal_pen', 'igv_usd', 'igv_pen', 'total_usd', 'total_pen',
-    'detraccion', 'retencion', 'girar_usd', 'girar_pen',
+    'detraccion', 'retencion_usd', 'retencion', 'girar_usd', 'girar_pen',
   ])
 
   // ── Data rows ─────────────────────────────────────────────────
@@ -819,6 +823,7 @@ export async function exportarReporteExcel(
       fmtNum(row.total_usd),
       fmtNum(row.total_pen),
       fmtNum(row.detraccion),
+      fmtNum(row.retencion_usd ?? 0),
       fmtNum(row.retencion),
       fmtNum(row.girar_usd),
       fmtNum(row.girar_pen),
@@ -864,6 +869,7 @@ export async function exportarReporteExcel(
     total_usd:    rows.reduce((s, r) => s + r.total_usd,    0),
     total_pen:    rows.reduce((s, r) => s + r.total_pen,    0),
     detraccion:   rows.reduce((s, r) => s + r.detraccion,   0),
+    retencion_usd: rows.reduce((s, r) => s + (r.retencion_usd ?? 0), 0),
     retencion:    rows.reduce((s, r) => s + r.retencion,    0),
     girar_usd:    rows.reduce((s, r) => s + r.girar_usd,    0),
     girar_pen:    rows.reduce((s, r) => s + r.girar_pen,    0),

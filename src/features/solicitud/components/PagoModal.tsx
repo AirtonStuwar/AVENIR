@@ -19,9 +19,11 @@ interface Props {
   montoPendiente?: number    // si viene, pide el monto de ESTE pago (por defecto todo lo pendiente) y permite pagar en partes
   simbolo?: string           // simbolo de moneda para mostrar el monto pendiente
   solesPorUsd?: number       // si viene (importe en dolares), pide cuanto se pago en soles (retencion a SUNAT)
+  solesSugerido?: number     // soles calculados al evaluar; precarga el campo y se puede corregir
+  aviso?: string             // advertencia destacada (ej. cuanto girar cuando hay retencion)
 }
 
-export default function PagoModal({ open, proyectoId, title, description, onConfirm, onCancel, permitirCheque, permitirConfirming, montoPendiente, simbolo, solesPorUsd }: Props) {
+export default function PagoModal({ open, proyectoId, title, description, onConfirm, onCancel, permitirCheque, permitirConfirming, montoPendiente, simbolo, solesPorUsd, solesSugerido, aviso }: Props) {
   const [cuentas, setCuentas]     = useState<CuentaBancaria[]>([])
   const [loading, setLoading]     = useState(false)
   const [saving, setSaving]       = useState(false)
@@ -50,7 +52,7 @@ export default function PagoModal({ open, proyectoId, title, description, onConf
     setEsConfirming(false)
     setEntidad('')
     setVencimiento('')
-    setSolesTxt('')
+    setSolesTxt(solesSugerido != null ? solesSugerido.toFixed(2) : '')
     setMontoTxt(montoPendiente != null ? String(Math.round(montoPendiente * 100) / 100) : '')
     setLoading(true)
     getCuentasByProyecto(proyectoId)
@@ -116,6 +118,10 @@ export default function PagoModal({ open, proyectoId, title, description, onConf
           <p className="text-sm text-gray-600">
             {description ?? 'Selecciona la cuenta bancaria desde la cual se realizó el pago.'}
           </p>
+
+          {aviso && (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm font-medium text-amber-800">{aviso}</p>
+          )}
 
           {/* Medio de pago (solo Devolucion de Cliente) */}
           {permitirCheque && (

@@ -469,6 +469,9 @@ export default function SolicitudesTable({
                             return (
                               <>
                                 <span className="font-medium text-amber-700">{fmtMoney(det.monto, det.moneda)}</span>
+                                {det.moneda === 'USD' && det.monto > 0 && s.monto_retencion_pen != null && (
+                                  <span className="block text-[11px] text-gray-500">SUNAT {fmtMoney(s.monto_retencion_pen)}</span>
+                                )}
                                 {s.retencion_pagada && (
                                   <span className="block text-[11px] text-emerald-700">Ret. pagada {fmtDate(s.fecha_pago_retencion)}</span>
                                 )}

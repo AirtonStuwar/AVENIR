@@ -15,7 +15,7 @@ const SOL_SEL = [
   'usuario_creador, fecha_aprobacion, usuario_aprobador, comentario_gerencia',
   'numero_factura, monto_total, plan_contable_id, usuario_evaluador, fecha_evaluacion, fecha_devolucion_evaluador, moneda',
   'numero_rxh, periodo_servicio, porcentaje_retencion, monto_retencion, aplica_suspension',
-  'detraccion_id, monto_detraccion, monto_fondo_garantia, monto_exonerado, proyecto_partida_id, fecha_pago, cuenta_pago_id, usuario_pago, monto_pagado, detraccion_pagada, fecha_pago_detraccion, cuenta_pago_detraccion_id, retencion_pagada, fecha_pago_retencion, cuenta_pago_retencion_id, usuario_pago_retencion, monto_retencion_pagado_pen, aplica_igv, igv_porcentaje, factura_datos_usuario, factura_datos_fecha, aprobar_desde, programacion_motivo, programacion_usuario, programacion_fecha',
+  'detraccion_id, monto_detraccion, monto_fondo_garantia, monto_exonerado, proyecto_partida_id, fecha_pago, cuenta_pago_id, usuario_pago, monto_pagado, detraccion_pagada, fecha_pago_detraccion, cuenta_pago_detraccion_id, retencion_pagada, fecha_pago_retencion, cuenta_pago_retencion_id, usuario_pago_retencion, monto_retencion_pagado_pen, tipo_cambio_retencion, monto_retencion_pen, aplica_igv, igv_porcentaje, factura_datos_usuario, factura_datos_fecha, aprobar_desde, programacion_motivo, programacion_usuario, programacion_fecha',
   'proyecto:proyecto_id(id,nombre,ruc,direccion,presupuesto)',
   'proyecto_partida:proyecto_partida_id(id,nombre,presupuesto_pen,presupuesto_usd)',
   'detraccion:detraccion_id(id,codigo,concepto,porcentaje,monto_minimo)',
@@ -296,6 +296,7 @@ export async function marcarEvaluado(
   montoRetencion?: number,
   detraccionId?: number,
   montoDetraccion?: number,
+  retencionSoles?: { tipoCambio: number; monto: number },
 ): Promise<Solicitud> {
   const [evaluadoId, enRevisionId] = await resolveEstadoIds(['Evaluado', 'En Revision'])
   if (!evaluadoId) throw new Error('Estado "Evaluado" no encontrado en BD')
@@ -306,7 +307,10 @@ export async function marcarEvaluado(
       plan_contable_id: planContableId,
       usuario_evaluador: userId,
       fecha_evaluacion: new Date().toISOString(),
-      ...(porcentajeRetencion !== undefined && { porcentaje_retencion: porcentajeRetencion, monto_retencion: montoRetencion ?? null }),
+      ...(porcentajeRetencion !== undefined && {
+        porcentaje_retencion: porcentajeRetencion, monto_retencion: montoRetencion ?? null,
+        tipo_cambio_retencion: retencionSoles?.tipoCambio ?? null, monto_retencion_pen: retencionSoles?.monto ?? null,
+      }),
       ...(detraccionId !== undefined
         ? { detraccion_id: detraccionId, monto_detraccion: montoDetraccion ?? null }
         : { detraccion_id: null, monto_detraccion: null }),

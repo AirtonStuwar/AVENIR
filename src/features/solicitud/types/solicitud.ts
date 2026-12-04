@@ -109,6 +109,9 @@ export interface Solicitud {
   cuenta_pago_retencion_id: number | null
   usuario_pago_retencion?: string | null
   monto_retencion_pagado_pen?: number | null   // solo documentos en dolares: la retencion se paga en soles
+  // Documentos en dolares: tipo de cambio que escribe el evaluador y retencion en soles calculada al evaluar
+  tipo_cambio_retencion?: number | null
+  monto_retencion_pen?: number | null
   aplica_igv: boolean
   // % de IGV de la factura (18 por defecto; ej. 10.5 en restaurantes/hoteles). Solo se usa si aplica_igv es true.
   igv_porcentaje?: number | null
@@ -192,6 +195,8 @@ export type SolicitudInsert = Omit<
   | 'cuenta_pago_retencion_id'
   | 'usuario_pago_retencion'
   | 'monto_retencion_pagado_pen'
+  | 'tipo_cambio_retencion'    // lo escribe el evaluador (documentos en dolares)
+  | 'monto_retencion_pen'
   | 'detalles'               // se reemplaza por SolicitudDetalleInsert[]
 > & {
     detalles?: SolicitudDetalleInsert[]

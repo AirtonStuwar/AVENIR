@@ -12,9 +12,10 @@ interface Props {
   isOtros?: boolean
   isOC?: boolean
   totalSolicitud?: number
+  montoBruto?: number   // base de la retencion (subtotal sin retener)
   moneda?: 'PEN' | 'USD'
   planContableActual?: PlanContable | null
-  onConfirm: (planContableId: number, porcentajeRetencion?: number, detraccionId?: number, montoDetraccion?: number) => Promise<void>
+  onConfirm: (planContableId: number, porcentajeRetencion?: number, detraccionId?: number, montoDetraccion?: number, retencionSoles?: { tipoCambio: number; monto: number }) => Promise<void>
   onCancel: () => void
 }
 
@@ -26,7 +27,7 @@ const OPCIONES_RETENCION = [
 
 const RETENCION_FIJA_OTROS = 8
 
-export default function EvaluarModal({ open, codigoSolicitud, isRxH, isOtros, isOC, totalSolicitud = 0, moneda = 'PEN', planContableActual, onConfirm, onCancel }: Props) {
+export default function EvaluarModal({ open, codigoSolicitud, isRxH, isOtros, isOC, totalSolicitud = 0, montoBruto = 0, moneda = 'PEN', planContableActual, onConfirm, onCancel }: Props) {
   const [opciones,      setOpciones]      = useState<PlanContable[]>([])
   const [detracciones,  setDetracciones]  = useState<Detraccion[]>([])
   const [loading,       setLoading]       = useState(false)
@@ -38,6 +39,7 @@ export default function EvaluarModal({ open, codigoSolicitud, isRxH, isOtros, is
   const [detraccionSel, setDetraccionSel] = useState<Detraccion | null>(null)
   const [tipoCambio,    setTipoCambio]    = useState<number | null>(null)
   const [tcManual,      setTcManual]      = useState('')
+  const [tcRetencion,   setTcRetencion]   = useState('')   // lo escribe el evaluador, sin valor precargado
   const containerRef = useRef<HTMLDivElement>(null)
   const searchRef    = useRef<HTMLInputElement>(null)
 
@@ -54,6 +56,7 @@ export default function EvaluarModal({ open, codigoSolicitud, isRxH, isOtros, is
     setRetencion(isOtros ? RETENCION_FIJA_OTROS : null)
     setDetraccionSel(null)
     setTcManual('')
+    setTcRetencion('')
     setLoading(true)
     const loads: Promise<unknown>[] = [
       getPlanContable().then(plan => setOpciones(plan)).catch(() => toast.error('Error al cargar plan contable')),
@@ -77,6 +80,13 @@ export default function EvaluarModal({ open, codigoSolicitud, isRxH, isOtros, is
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
   }, [])
+
+  // Retencion de un documento en dolares: al proveedor se le gira en dolares y a SUNAT se le paga en soles
+  const pideTcRetencion = !!(isRxH || isOtros) && isUSD && (retencion ?? 0) > 0
+  const tcRet = parseFloat(tcRetencion)
+  const retUSD = Math.round(montoBruto * (retencion ?? 0)) / 100
+  const retPEN = pideTcRetencion && tcRet > 0 ? Math.round(montoBruto * (retencion ?? 0) / 100 * tcRet * 100) / 100 : null
+  const fmt2 = (n: number) => n.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
   if (!open) return null
 
@@ -109,6 +119,7 @@ export default function EvaluarModal({ open, codigoSolicitud, isRxH, isOtros, is
   const handleConfirm = async () => {
     if (!selected) return
     if ((isRxH || isOtros) && retencion === null) return
+    if (pideTcRetencion && retPEN === null) { toast.error('Ingresa el tipo de cambio para la retención'); return }
     setSaving(true)
     try {
       await onConfirm(
@@ -116,6 +127,7 @@ export default function EvaluarModal({ open, codigoSolicitud, isRxH, isOtros, is
         (isRxH || isOtros) ? (retencion ?? 0) : undefined,
         detraccionSel?.id,
         detraccionSel ? montoDetraccionCalc : undefined,
+        retPEN !== null ? { tipoCambio: tcRet, monto: retPEN } : undefined,
       )
     } finally {
       setSaving(false)
@@ -272,6 +284,25 @@ export default function EvaluarModal({ open, codigoSolicitud, isRxH, isOtros, is
             </div>
           )}
 
+          {/* Tipo de cambio de la retención — recibo por honorarios / Otros en dólares */}
+          {pideTcRetencion && (
+            <div>
+              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">
+                Tipo de cambio de la retención (S/ por $) <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="number" step="0.001" min="0" value={tcRetencion}
+                onChange={e => setTcRetencion(e.target.value)}
+                className="w-36 px-3 py-2.5 text-sm rounded-xl border border-gray-200 bg-gray-50
+                  focus:outline-none focus:ring-2 focus:ring-[#003D7D]/20 focus:border-[#003D7D]/50 focus:bg-white transition-all"
+              />
+              <div className="mt-2 space-y-0.5 text-xs text-gray-600">
+                <p>Retención: $ {fmt2(retUSD)}{retPEN !== null && <> × {tcRet} = <strong className="text-[#003D7D]">S/ {fmt2(retPEN)}</strong> (se paga a SUNAT en soles)</>}</p>
+                <p>Al proveedor se le gira: <strong className="text-[#003D7D]">$ {fmt2(montoBruto - retUSD)}</strong></p>
+              </div>
+            </div>
+          )}
+
           {/* Tipo de cambio — solo para OC en USD */}
           {isOC && isUSD && (
             <div>
@@ -354,7 +385,7 @@ export default function EvaluarModal({ open, codigoSolicitud, isRxH, isOtros, is
           </button>
           <button
             onClick={handleConfirm}
-            disabled={!selected || saving || ((isRxH || isOtros) && retencion === null)}
+            disabled={!selected || saving || ((isRxH || isOtros) && retencion === null) || (pideTcRetencion && retPEN === null)}
             className="px-4 py-2 rounded-xl bg-[#003D7D] text-white text-sm font-medium flex items-center gap-2
               hover:bg-[#002D5C] disabled:opacity-40 disabled:cursor-not-allowed transition-all"
           >

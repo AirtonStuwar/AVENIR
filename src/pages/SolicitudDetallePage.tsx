@@ -706,7 +706,10 @@ export default function SolicitudDetallePage() {
     setEvaluarOpen(true)
   }
 
-  const handleConfirmEvaluar = async (planContableId: number, porcentajeRetencion?: number, detraccionId?: number, montoDetraccion?: number) => {
+  const handleConfirmEvaluar = async (
+    planContableId: number, porcentajeRetencion?: number, detraccionId?: number, montoDetraccion?: number,
+    retencionSoles?: { tipoCambio: number; monto: number },
+  ) => {
     if (!solicitud?.id || !id) return
     const isRxHSol = solicitud.solicitud_tipo?.nombre === 'Recibo por Honorarios'
     const isOtrosSol = solicitud.solicitud_tipo?.nombre === 'Otros'
@@ -717,7 +720,7 @@ export default function SolicitudDetallePage() {
       ? subtotalSol * porcentajeRetencion / 100
       : undefined
     try {
-      await marcarEvaluado(solicitud.id, planContableId, user?.id ?? null, porcentajeRetencion, montoRetencion, detraccionId, montoDetraccion)
+      await marcarEvaluado(solicitud.id, planContableId, user?.id ?? null, porcentajeRetencion, montoRetencion, detraccionId, montoDetraccion, retencionSoles)
       toast.success('Marcada como Evaluada')
       setEvaluarOpen(false)
       await reload(id)
@@ -1494,6 +1497,15 @@ export default function SolicitudDetallePage() {
                     <td className="px-5 py-3 text-right text-base font-bold text-[#003D7D]">{fmtMoney(totalConIgv, (solicitud?.moneda as 'PEN' | 'USD') ?? 'PEN')}</td>
                     {canEdit && <td />}
                   </tr>
+                  {solicitud?.moneda === 'USD' && (solicitud.monto_retencion ?? 0) > 0 && solicitud.monto_retencion_pen != null && (
+                    <tr>
+                      <td colSpan={4} className="px-5 py-2 text-right text-xs text-gray-400">
+                        Retención a pagar a SUNAT en soles (TC {solicitud.tipo_cambio_retencion})
+                      </td>
+                      <td className="px-5 py-2 text-right text-sm text-gray-600">{fmtMoney(solicitud.monto_retencion_pen, 'PEN')}</td>
+                      {canEdit && <td />}
+                    </tr>
+                  )}
                   {!isRxH && !isLiberalidad && !isOtros && (solicitud?.monto_retencion ?? 0) > 0 && (
                     <tr>
                       <td colSpan={4} className="px-5 py-2 text-right text-xs text-gray-400">Retención (se descuenta del pago)</td>
@@ -1853,6 +1865,9 @@ export default function SolicitudDetallePage() {
             <span className="text-sm font-bold text-gray-900">
               {fmtMoney(solicitud.monto_retencion ?? 0, (solicitud.moneda as 'PEN' | 'USD') ?? 'PEN')}
             </span>
+            {solicitud.moneda === 'USD' && solicitud.monto_retencion_pen != null && (
+              <span className="text-sm text-gray-500">= {fmtMoney(solicitud.monto_retencion_pen, 'PEN')} (TC {solicitud.tipo_cambio_retencion})</span>
+            )}
             <span className="ml-auto flex items-center gap-2">
               {solicitud.retencion_pagada ? (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700">
@@ -2018,6 +2033,9 @@ export default function SolicitudDetallePage() {
         montoPendiente={isValorizacion && solicitud ? montoPendientePago(solicitud) : undefined}
         simbolo={solicitud?.moneda === 'USD' ? '$ ' : 'S/ '}
         permitirConfirming={isValorizacion}
+        aviso={!isValorizacion && solicitud && (solicitud.monto_retencion ?? 0) > 0
+          ? `Girar ${fmtMoney(montoAGirar(solicitud), (solicitud.moneda as 'PEN' | 'USD') ?? 'PEN')}. Ya se descontó la retención de ${fmtMoney(solicitud.monto_retencion ?? 0, (solicitud.moneda as 'PEN' | 'USD') ?? 'PEN')}, que se paga aparte a SUNAT${solicitud.moneda === 'USD' ? ' en soles' : ''}.`
+          : undefined}
         description={isValorizacion ? 'Elige la cuenta desde la que se paga, o confirming si no sale dinero de una cuenta de la empresa. Esta factura puede pagarse en partes.' : undefined}
         onConfirm={handleConfirmPago}
         onCancel={() => setPagoOpen(false)}
@@ -2037,6 +2055,7 @@ export default function SolicitudDetallePage() {
         proyectoId={solicitud?.proyecto_id ?? null}
         title="Marcar retención pagada"
         solesPorUsd={solicitud?.moneda === 'USD' ? (solicitud.monto_retencion ?? 0) : undefined}
+        solesSugerido={solicitud?.monto_retencion_pen ?? undefined}
         description="Indica la fecha en que se pagó la retención a SUNAT y la cuenta desde la que se pagó."
         onConfirm={handleConfirmRetencionPago}
         onCancel={() => setRetPagoOpen(false)}
@@ -2065,6 +2084,7 @@ export default function SolicitudDetallePage() {
         isOtros={isOtros}
         isOC={!isRxH && !isLiberalidad && !isOtros}
         totalSolicitud={totalConIgv}
+        montoBruto={subtotal}
         moneda={(solicitud?.moneda as 'PEN' | 'USD') ?? 'PEN'}
         planContableActual={solicitud?.plan_contable ?? null}
         onConfirm={handleConfirmEvaluar}
