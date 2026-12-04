@@ -50,8 +50,7 @@ function TooltipMes({ active, payload, moneda }: { active?: boolean; payload?: R
   return (
     <div className="rounded-xl border border-gray-200 bg-white px-3 py-2 shadow-md text-xs">
       <p className="font-semibold text-gray-900"><span className="capitalize">{labelMesLargo(p.mes)}</span>{p.parcial ? ' · en curso' : ''}</p>
-      <p className="mt-1 text-gray-700">Pagado: {fmt(p.monto, moneda)}</p>
-      <p className="text-gray-500">Total de facturas: {fmt(p.facturas, moneda)}</p>
+      <p className="mt-1 text-gray-700">Egreso de caja: {fmt(p.monto, moneda)}</p>
     </div>
   )
 }
@@ -81,7 +80,7 @@ export default function FinanzasEgresosPage() {
 
   const maxCategoria = r.porCategoria.reduce((m, c) => Math.max(m, c.monto), 0)
   const hayFiltros = !!(empresa || mes)
-  const vacio = !loading && r.pagado === 0 && r.porPagar === 0 && r.facturas === 0
+  const vacio = !loading && r.pagado === 0 && r.porPagar === 0
   const enPeriodo = mes ? `en ${nombreMes(mes)}` : 'en todos los meses'
 
   if (!esAdmin) return <Navigate to="/dashboard" replace />
@@ -98,7 +97,7 @@ export default function FinanzasEgresosPage() {
             <h1 className="text-base font-semibold text-gray-900">Finanzas · Egresos</h1>
             <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[10px] font-semibold uppercase tracking-wide">Primera versión</span>
           </div>
-          <p className="text-xs text-gray-400">Lo pagado y lo pendiente de pago en todas las empresas, según los registros de AVENIR</p>
+          <p className="text-xs text-gray-400">El egreso de caja y lo pendiente de pago en todas las empresas, según los registros de AVENIR</p>
         </div>
         <button onClick={load} disabled={loading} aria-label="Actualizar"
           className="h-9 w-9 flex items-center justify-center rounded-xl border border-gray-200 bg-gray-50 text-gray-500 hover:bg-gray-100 disabled:opacity-50 transition-colors">
@@ -155,8 +154,16 @@ export default function FinanzasEgresosPage() {
           <>
             {/* Cifras principales */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Tile label={`Pagado realmente ${enPeriodo}`} value={fmt(r.pagado, moneda)}>
-                <p>Total de facturas: <span className="tabular-nums">{fmt(r.facturas, moneda)}</span></p>
+              <Tile label={`Egreso de caja ${enPeriodo}`} value={fmt(r.pagado, moneda)}>
+                {r.porConcepto.length === 0 ? (
+                  <p>Sin pagos en el periodo</p>
+                ) : (
+                  <p className="flex flex-wrap gap-x-3 gap-y-0.5">
+                    {r.porConcepto.map(c => (
+                      <span key={c.concepto} className="whitespace-nowrap">{c.concepto} <span className="tabular-nums text-gray-700">{fmt(c.monto, moneda)}</span></span>
+                    ))}
+                  </p>
+                )}
                 {r.confirmingSinReponer > 0 && (
                   <p className="mt-1 text-amber-700">
                     Aparte, sin sumar: {fmt(r.confirmingSinReponer, moneda)} pagado con confirming que aún no figura como repuesto.
@@ -176,7 +183,7 @@ export default function FinanzasEgresosPage() {
               <>
                 {/* En qué consiste lo pagado */}
                 <section className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
-                  <h2 className="text-sm font-semibold text-gray-900">Detalle de lo pagado {enPeriodo}</h2>
+                  <h2 className="text-sm font-semibold text-gray-900">Detalle del egreso de caja {enPeriodo}</h2>
                   <p className="text-xs text-gray-400 mb-4">Dinero que salió, según la fecha en que salió</p>
                   {r.porConcepto.length === 0 ? (
                     <p className="text-xs text-gray-400 py-6 text-center">Sin pagos en el periodo</p>
@@ -193,7 +200,7 @@ export default function FinanzasEgresosPage() {
                       </tbody>
                       <tfoot>
                         <tr className="border-t-2 border-gray-200 font-semibold text-gray-900">
-                          <td className="py-2.5" colSpan={2}>Pagado realmente</td>
+                          <td className="py-2.5" colSpan={2}>Total egreso de caja</td>
                           <td className="py-2.5 pl-4 text-right tabular-nums">{fmt(r.pagado, moneda)}</td>
                         </tr>
                       </tfoot>
@@ -205,7 +212,7 @@ export default function FinanzasEgresosPage() {
                 {!mes && <section className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
                   <div className="flex items-start justify-between gap-3 mb-4">
                     <div>
-                      <h2 className="text-sm font-semibold text-gray-900">Pagado realmente por mes</h2>
+                      <h2 className="text-sm font-semibold text-gray-900">Egreso de caja por mes</h2>
                       <p className="text-xs text-gray-400">Cada mes por separado · en {moneda === 'PEN' ? 'soles' : 'dólares'}</p>
                     </div>
                     <div className="inline-flex rounded-xl border border-gray-200 p-0.5" role="group" aria-label="Tipo de vista">
@@ -246,15 +253,13 @@ export default function FinanzasEgresosPage() {
                         <thead>
                           <tr className="text-left text-gray-400 uppercase tracking-wide border-b border-gray-100">
                             <th className="py-2 font-semibold">Mes</th>
-                            <th className="py-2 font-semibold text-right">Total de facturas</th>
-                            <th className="py-2 font-semibold text-right">Pagado realmente</th>
+                            <th className="py-2 font-semibold text-right">Egreso de caja</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-50 text-gray-700">
                           {r.porMes.map(p => (
                             <tr key={p.mes}>
                               <td className="py-2"><span className="capitalize">{labelMesLargo(p.mes)}</span>{p.parcial && <span className="ml-2 text-gray-400">(en curso)</span>}</td>
-                              <td className="py-2 text-right tabular-nums text-gray-400">{fmt(p.facturas, moneda)}</td>
                               <td className="py-2 text-right tabular-nums">{fmt(p.monto, moneda)}</td>
                             </tr>
                           ))}
@@ -262,7 +267,6 @@ export default function FinanzasEgresosPage() {
                         <tfoot>
                           <tr className="border-t-2 border-gray-200 font-semibold text-gray-900">
                             <td className="py-2.5">Total</td>
-                            <td className="py-2.5 text-right tabular-nums text-gray-400">{fmt(r.facturas, moneda)}</td>
                             <td className="py-2.5 text-right tabular-nums">{fmt(r.pagado, moneda)}</td>
                           </tr>
                         </tfoot>
@@ -275,7 +279,7 @@ export default function FinanzasEgresosPage() {
                   {/* Por categoría */}
                   <section className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
                     <h2 className="text-sm font-semibold text-gray-900">En qué se gasta</h2>
-                    <p className="text-xs text-gray-400 mb-4">Pagado realmente {enPeriodo}, por categoría del plan contable</p>
+                    <p className="text-xs text-gray-400 mb-4">Egreso de caja {enPeriodo}, por categoría del plan contable</p>
                     {r.porCategoria.length === 0 ? (
                       <p className="text-xs text-gray-400 py-6 text-center">Sin pagos en el periodo</p>
                     ) : (
@@ -304,13 +308,13 @@ export default function FinanzasEgresosPage() {
                   {/* Por empresa */}
                   <section className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
                     <h2 className="text-sm font-semibold text-gray-900">Por empresa</h2>
-                    <p className="text-xs text-gray-400 mb-4">Pagado realmente {enPeriodo} y pendiente de pago hoy</p>
+                    <p className="text-xs text-gray-400 mb-4">Egreso de caja {enPeriodo} y pendiente de pago hoy</p>
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs">
                         <thead>
                           <tr className="text-left text-gray-400 uppercase tracking-wide border-b border-gray-100">
                             <th className="py-2 font-semibold">Empresa</th>
-                            <th className="py-2 font-semibold text-right">Pagado</th>
+                            <th className="py-2 font-semibold text-right">Egreso de caja</th>
                             <th className="py-2 font-semibold text-right">Por pagar</th>
                           </tr>
                         </thead>
@@ -340,11 +344,10 @@ export default function FinanzasEgresosPage() {
             {/* Cómo se calcula */}
             <p className="text-[11px] leading-relaxed text-gray-400">
               <strong className="font-semibold text-gray-500">Cómo se calcula.</strong>{' '}
-              Pagado realmente: dinero que salió, en el mes en que salió. De las solicitudes se cuenta el neto al proveedor (sin detracción,
+              Egreso de caja: dinero que salió, en el mes en que salió. De las solicitudes se cuenta el neto al proveedor (sin detracción,
               retención ni fondo de garantía); las detracciones se suman en la fecha en que se depositaron; el confirming recién cuando se marca
-              como repuesto; en Caja Chica, los gastos reembolsados al ponerle fecha de pago; en A Rendir, el adelanto entregado. No incluye el pago a SUNAT
-              de las retenciones (no se registra su fecha) ni está verificado contra los estados de cuenta.
-              Total de facturas: monto de los documentos marcados como pagados ese mes, antes de descuentos.
+              como repuesto; las retenciones, en la fecha en que se marcan pagadas a SUNAT; en Caja Chica, los gastos reembolsados al ponerle fecha de pago;
+              en A Rendir, el adelanto entregado. No está verificado contra los estados de cuenta.
               Por pagar: registros Aprobados o Autorizados sin fecha de pago (no incluye los Observados), al día de hoy.
               Soles y dólares no se suman: se ven por separado.
             </p>

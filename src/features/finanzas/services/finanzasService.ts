@@ -9,7 +9,7 @@ export const CONCEPTOS_PAGADOS = [
 ] as const
 
 export type ConceptoPagado = typeof CONCEPTOS_PAGADOS[number]
-// Estos tres vienen aparte y nunca suman a lo pagado
+// Estos tres vienen aparte y nunca suman al egreso ('Total de facturas' ya no se muestra en pantalla)
 export type Concepto = ConceptoPagado | 'Confirming sin reponer' | 'Total de facturas' | 'Por pagar'
 
 // Una fila = un mes × empresa × moneda × categoría × concepto (ya agregada en la BD).
@@ -46,7 +46,6 @@ export async function getFinanzasPagos(): Promise<FilaPago[]> {
 export interface PuntoMes {
   mes: string
   monto: number
-  facturas: number   // total de los documentos marcados como pagados ese mes (para comparar)
   parcial: boolean   // mes en curso: todavía incompleto
 }
 
@@ -69,7 +68,6 @@ export interface FilaEmpresa {
 
 export interface ResumenPagos {
   pagado: number                   // dinero que salió en el mes elegido (o en total)
-  facturas: number
   confirmingSinReponer: number
   porConcepto: FilaConcepto[]
   porPagar: number                 // siempre la foto de hoy
@@ -112,7 +110,7 @@ export function resumir(filas: FilaPago[], moneda: Moneda, empresa: string, mes:
   }).filter(c => c.registros > 0)
 
   // Serie mensual continua, desde el primer mes con movimientos hasta el mes en curso
-  const conMovimiento = sel.filter(f => f.mes && (esPagado(f.concepto) || f.concepto === 'Total de facturas'))
+  const conMovimiento = sel.filter(f => f.mes && esPagado(f.concepto))
   const actual = mesActual()
   const porMes: PuntoMes[] = []
   if (conMovimiento.length > 0) {
@@ -123,8 +121,7 @@ export function resumir(filas: FilaPago[], moneda: Moneda, empresa: string, mes:
       const delMes = conMovimiento.filter(f => f.mes === m)
       porMes.push({
         mes: m,
-        monto: sumar(delMes.filter(f => esPagado(f.concepto))),
-        facturas: sumar(delMes.filter(f => f.concepto === 'Total de facturas')),
+        monto: sumar(delMes),
         parcial: m === actual,
       })
     }
@@ -151,7 +148,6 @@ export function resumir(filas: FilaPago[], moneda: Moneda, empresa: string, mes:
 
   return {
     pagado: sumar(pagadas),
-    facturas: sumar(sel.filter(f => f.concepto === 'Total de facturas' && enMes(f))),
     confirmingSinReponer: sumar(sel.filter(f => f.concepto === 'Confirming sin reponer' && enMes(f))),
     porConcepto,
     porPagar: sumar(porPagarFilas),
