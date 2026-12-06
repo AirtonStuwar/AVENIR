@@ -7,6 +7,7 @@ import { useAuthStore } from '../store/authStore'
 import { ROLES } from '../features/solicitud/types/solicitud'
 import { getFinanzasPagos, resumir, mesActual } from '../features/finanzas/services/finanzasService'
 import type { FilaPago, Moneda, PuntoMes, ConceptoPagado } from '../features/finanzas/services/finanzasService'
+import { solarizar, TC_SOLARIZADO } from '../features/finanzas/services/finanzasService'
 
 const AZUL = '#003D7D'
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic']
@@ -61,7 +62,8 @@ export default function FinanzasEgresosPage() {
 
   const [filas, setFilas] = useState<FilaPago[]>([])
   const [loading, setLoading] = useState(true)
-  const [moneda, setMoneda] = useState<Moneda>('PEN')
+  const [modo, setModo] = useState<Moneda | 'TOTAL'>('PEN')
+  const moneda: Moneda = modo === 'USD' ? 'USD' : 'PEN'   // TOTAL se muestra en soles
   const [empresa, setEmpresa] = useState('')
   const [mes, setMes] = useState('')   // '' = todos los meses
   const [vista, setVista] = useState<'grafico' | 'tabla'>('grafico')
@@ -76,7 +78,8 @@ export default function FinanzasEgresosPage() {
 
   useEffect(() => { if (esAdmin) load() }, [esAdmin])
 
-  const r = useMemo(() => resumir(filas, moneda, empresa, mes), [filas, moneda, empresa, mes])
+  const r = useMemo(() => resumir(modo === 'TOTAL' ? solarizar(filas) : filas, moneda, empresa, mes), [filas, modo, moneda, empresa, mes])
+  const textoMoneda = modo === 'TOTAL' ? `soles (dólares × ${TC_SOLARIZADO.toFixed(2)})` : moneda === 'PEN' ? 'soles' : 'dólares'
 
   const maxCategoria = r.porCategoria.reduce((m, c) => Math.max(m, c.monto), 0)
   const hayFiltros = !!(empresa || mes)
@@ -119,10 +122,10 @@ export default function FinanzasEgresosPage() {
         {/* Filtros */}
         <div className="flex flex-wrap items-end gap-3">
           <div className="inline-flex rounded-xl border border-gray-200 bg-white p-0.5" role="group" aria-label="Moneda">
-            {(['PEN', 'USD'] as const).map(m => (
-              <button key={m} onClick={() => setMoneda(m)} aria-pressed={moneda === m}
-                className={`h-8 px-3.5 rounded-[10px] text-xs font-semibold transition-colors ${moneda === m ? 'bg-[#003D7D] text-white' : 'text-gray-500 hover:text-gray-800'}`}>
-                {m === 'PEN' ? 'Soles (S/)' : 'Dólares ($)'}
+            {(['PEN', 'USD', 'TOTAL'] as const).map(m => (
+              <button key={m} onClick={() => setModo(m)} aria-pressed={modo === m}
+                className={`h-8 px-3.5 rounded-[10px] text-xs font-semibold transition-colors ${modo === m ? 'bg-[#003D7D] text-white' : 'text-gray-500 hover:text-gray-800'}`}>
+                {m === 'PEN' ? 'Soles (S/)' : m === 'USD' ? 'Dólares ($)' : 'Total solarizado'}
               </button>
             ))}
           </div>
@@ -177,7 +180,7 @@ export default function FinanzasEgresosPage() {
 
             {vacio ? (
               <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-10 text-center text-sm text-gray-400">
-                No hay movimientos en {moneda === 'PEN' ? 'soles' : 'dólares'} {empresa ? `para ${empresa}` : ''} con los filtros elegidos.
+                No hay movimientos en {textoMoneda}{empresa ? `para ${empresa}` : ''} con los filtros elegidos.
               </div>
             ) : (
               <>
@@ -213,7 +216,7 @@ export default function FinanzasEgresosPage() {
                   <div className="flex items-start justify-between gap-3 mb-4">
                     <div>
                       <h2 className="text-sm font-semibold text-gray-900">Egreso de caja por mes</h2>
-                      <p className="text-xs text-gray-400">Cada mes por separado · en {moneda === 'PEN' ? 'soles' : 'dólares'}</p>
+                      <p className="text-xs text-gray-400">Cada mes por separado · en {textoMoneda}</p>
                     </div>
                     <div className="inline-flex rounded-xl border border-gray-200 p-0.5" role="group" aria-label="Tipo de vista">
                       {([['grafico', BarChart3, 'Gráfico'], ['tabla', Table2, 'Tabla']] as const).map(([k, Icon, txt]) => (

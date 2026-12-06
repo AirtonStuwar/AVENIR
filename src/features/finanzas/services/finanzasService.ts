@@ -79,6 +79,14 @@ export interface ResumenPagos {
   meses: string[]                  // para el filtro, del más reciente al más antiguo
 }
 
+// Tipo de cambio fijo para el "Total solarizado" (decisión del usuario): cada dólar vale S/ 3.60
+export const TC_SOLARIZADO = 3.6
+
+/** Pasa a soles las filas en dólares (× TC_SOLARIZADO) y las deja todas como PEN. */
+export function solarizar(filas: FilaPago[]): FilaPago[] {
+  return filas.map(f => (f.moneda === 'USD' ? { ...f, moneda: 'PEN' as Moneda, monto: f.monto * TC_SOLARIZADO } : f))
+}
+
 export function mesActual(): string {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
