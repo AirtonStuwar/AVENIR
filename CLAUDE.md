@@ -1245,6 +1245,15 @@ Página `/status-proyecto` — **ADMIN (1) y APROBADOR (9)** (se dejó restringi
 
 ---
 
+## Módulo Leads (2026-12)
+
+Página `/leads` (ítem "Leads" bajo Status de Proyecto) — **solo ADMIN y APROBADOR**, y **solo cifras** (decisión del usuario: sin lista de nombres ni teléfonos). Fuente: lista de clientes de Mobysuite (`customers/list-customers-pageable`, ~17,000), consultada **en vivo y sin guardar nada**. `api/mobysuite-leads.ts` devuelve una página de 1000 por llamada, ya agregada por mes de ingreso, origen y si cotizó (ningún dato personal); `leadsService.getLeads()` recorre las páginas de 4 en 4.
+- **El origen (medio de llegada) viene en el campo `estado` del cliente** (FACEBOOK, CERCO, PORTAL NEXO, GOOGLE…). A veces trae una ciudad: departamentos del Perú, "Región…" y vacíos se muestran como "Sin origen".
+- **Cotizó** = tiene `fechaUltimaCotizacion`. La lista no trae el proyecto, por eso no hay filtro por proyecto (saldría de las cotizaciones).
+- La documentación de la API está en Postman (colección "Mobysuite 2.0 integraciones Clientes"). `prospects/search` solo acepta POST (no se usa). El costo por lead de Facebook requiere la inversión de Meta (pendiente con la agencia Norte Digital).
+
+---
+
 ## Módulo Finanzas · Egresos (primera versión, 2026-10)
 
 **"Pagado realmente" con filtro "Mes de pago" (2026-11) — reemplaza lo que esta sección dice sobre `get_finanzas_egresos`, montos brutos, filtros "Pagado desde/hasta", tarjetas de último mes/promedio y A Rendir:** el usuario pidió ver, eligiendo un mes, el dinero que realmente salió ese mes, sin sumar otros (con el rango anterior sumaba meses y dibujaba en S/0 los no consultados). La pantalla usa ahora la función `get_finanzas_pagos()` (`docs/finanzas_pagado_real.sql`, `SECURITY DEFINER`, roles 1/9/12, devuelve **un solo jsonb** para no chocar con el límite de 1000 filas de la API; trae todos los meses y el mes se filtra en el cliente). `get_finanzas_egresos` quedó sin uso.
