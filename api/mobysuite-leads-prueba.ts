@@ -8,7 +8,8 @@ export const config = { runtime: 'edge' }
 
 const CONSULTAS = {
   prospectos: '/v1/api/integrations/prospects/search?sort=fechaCreacion,desc&page=0&size=500',
-  cotizaciones: '/v1/api/integrations/quotes',
+  cotizaciones: '/v1/api/integrations/quotes?page=0&size=1000',
+  clientes: '/v1/api/integrations/customers/list-customers-pageable?page=0&size=1000',
 }
 
 // Solo se cuentan valores de campos de clasificación, nunca de campos de personas
@@ -56,7 +57,7 @@ function recorrer(valor: unknown, ruta: string, campos: Set<string>, conteos: Re
 async function revisar(host: string, token: string, ruta: string) {
   try {
     const res = await fetch(`${host}${ruta}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000) })
-    if (!res.ok) return { respuesta: res.status }
+    if (!res.ok) return { respuesta: res.status, metodosPermitidos: res.headers.get('allow') }
     const json = await res.json() as unknown
     const pagina = (Array.isArray(json) ? {} : json) as { content?: unknown[]; totalElements?: number }
     const filas = Array.isArray(json) ? json : pagina.content ?? []
@@ -87,11 +88,12 @@ export default async function handler(req: Request): Promise<Response> {
 
   try {
     const token = await getToken(MOBY_HOST, MOBY_CLIENT_ID, MOBY_CLIENT_SECRET)
-    const [prospectos, cotizaciones] = await Promise.all([
+    const [prospectos, cotizaciones, clientes] = await Promise.all([
       revisar(MOBY_HOST, token, CONSULTAS.prospectos),
       revisar(MOBY_HOST, token, CONSULTAS.cotizaciones),
+      revisar(MOBY_HOST, token, CONSULTAS.clientes),
     ])
-    return Response.json({ prospectos, cotizaciones })
+    return Response.json({ prospectos, cotizaciones, clientes })
   } catch (err) {
     return Response.json({ error: err instanceof Error ? err.message : 'Error desconocido' }, { status: 500 })
   }
