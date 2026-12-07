@@ -7,7 +7,7 @@ import { useAuthStore } from '../store/authStore'
 import { ROLES } from '../features/solicitud/types/solicitud'
 import { getProyectosConMobysuite, updateProyecto } from '../features/proyecto/services/proyectoService'
 import type { Proyecto } from '../features/proyecto/types/proyecto'
-import { getStatusMobysuite, vendidosDe, type StatusMobysuite } from '../features/status-proyecto/services/statusProyectoService'
+import { getStatusMobysuite, vendidosDe, type Conteo, type StatusMobysuite } from '../features/status-proyecto/services/statusProyectoService'
 
 const AZUL = '#003D7D'
 const CELESTE = '#8CB8E8'
@@ -38,19 +38,34 @@ function Tarjeta({ titulo, children }: { titulo: string; children: React.ReactNo
   )
 }
 
+// Qué se cuenta: contratos (como Mobysuite) o unidades del inventario por tipo de bien
+const VISTAS = [
+  { id: 'contratos', label: 'Contratos', unidad: 'contratos' },
+  { id: 'deptos', label: 'Departamentos', unidad: 'departamentos' },
+  { id: 'estacionamientos', label: 'Estacionamientos', unidad: 'estacionamientos' },
+  { id: 'depositos', label: 'Depósitos', unidad: 'depósitos' },
+] as const
+type Vista = typeof VISTAS[number]['id']
+
+function contar(s: StatusMobysuite, vista: Vista): { et: Conteo; disponibles: number | null; total: number | null; otros: Array<[string, number]> } {
+  if (vista === 'contratos') {
+    const c = s.contratosPorEstado
+    const et = { reservado: c.RESERVADO ?? 0, promesado: c.PROMESADO ?? 0, escriturado: c.ESCRITURADO ?? 0, entregado: c.ENTREGADO ?? 0 }
+    return { et, disponibles: null, total: null, otros: [] }
+  }
+  const inv = s.stock?.[vista]
+  // Sin inventario se cuenta lo que traen los contratos
+  if (!inv) return { et: s[vista], disponibles: null, total: null, otros: [] }
+  return { et: inv, disponibles: inv.disponible, total: inv.total, otros: Object.entries(inv.otros ?? {}) }
+}
+
 // Cifras derivadas de un proyecto (datos fijos + Mobysuite)
-function derivar(p: Proyecto, s: StatusMobysuite) {
-  const vendidas = vendidosDe(s.deptos)
-  const separadas = s.deptos.reservado
-  // El stock sale del inventario de Mobysuite; solo si no se pudo leer se usa el stock inicial cargado a mano
-  const stock = s.stock?.deptos.total ?? p.stock_inicial ?? null
-  const disponibles = s.stock
-    ? s.stock.deptos.disponible
-    : stock != null ? Math.max(0, stock - vendidas - separadas) : null
+function derivar(p: Proyecto, s: StatusMobysuite, vista: Vista) {
+  const c = contar(s, vista)
   const meta = p.meta_proyectada ?? null
   const venta = vendidosDe(s.venta)
   return {
-    vendidas, separadas, stock, disponibles, meta, venta,
+    ...c, vendidas: vendidosDe(c.et), separadas: c.et.reservado, meta, venta,
     avance: meta ? (venta / meta) * 100 : null,
     cobradoPct: s.valorContratos ? (s.cobrado / s.valorContratos) * 100 : null,
   }
@@ -123,6 +138,7 @@ export default function StatusProyectoPage() {
   const [loading, setLoading] = useState(true)
   const [seleccion, setSeleccion] = useState<'todos' | number>('todos')
   const [editando, setEditando] = useState<Proyecto | null>(null)
+  const [vista, setVista] = useState<Vista>('contratos')
 
   const cargar = useCallback(async () => {
     setLoading(true)
@@ -148,10 +164,15 @@ export default function StatusProyectoPage() {
 
   const filas = useMemo(() => proyectos.map(p => {
     const s = datos[p.id]?.status
-    return { p, s, d: s ? derivar(p, s) : null }
-  }), [proyectos, datos])
+    return { p, s, d: s ? derivar(p, s, vista) : null }
+  }), [proyectos, datos, vista])
 
   if (!permitido) return <Navigate to="/dashboard" replace />
+
+  const unidad = VISTAS.find(v => v.id === vista)!.unidad
+  const porUnidades = vista !== 'contratos'
+  const columnas = ['Proyecto', 'Meta', 'Venta', '% meta', 'Separación', 'Minuta', 'Escrituración', 'Entregado', 'Vendidos',
+    ...(porUnidades ? ['Disponibles', 'Total'] : []), 'Precio m²', 'Cobrado']
 
   // Totales de todos los proyectos
   const conDatos = filas.filter(f => f.s && f.d)
@@ -189,9 +210,18 @@ export default function StatusProyectoPage() {
       <div className="flex gap-2 rounded-xl bg-blue-50 border border-blue-100 px-4 py-3 text-xs text-blue-900">
         <Info size={14} className="shrink-0 mt-0.5" />
         <p>
-          Cifras en vivo de Mobysuite (vendidos = minuta + escrituración + entregados; separaciones activas aparte; el stock sale del inventario).
+          Cifras en vivo de Mobysuite. Vendidos = minuta + escrituración + entregados. "Contratos" cuenta contratos, como Mobysuite; los demás filtros cuentan unidades del inventario. La venta y el cobrado son siempre de todos los contratos.
           Aún no se muestra la evolución mes a mes ni las caídas: Mobysuite no entrega los contratos caídos; ese historial se irá armando con fotos periódicas.
         </p>
+      </div>
+
+      <div className="inline-flex flex-wrap gap-1 rounded-xl border border-gray-200 bg-white p-1">
+        {VISTAS.map(v => (
+          <button key={v.id} onClick={() => setVista(v.id)}
+            className={`px-3 py-1.5 rounded-lg text-sm font-medium ${vista === v.id ? 'bg-[#003D7D] text-white' : 'text-gray-600 hover:bg-gray-50'}`}>
+            {v.label}
+          </button>
+        ))}
       </div>
 
       {loading ? (
@@ -203,8 +233,8 @@ export default function StatusProyectoPage() {
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <Tile label="Venta (todos)" value={fmtS(tot.venta)}>{tot.meta > 0 ? `${pct((tot.venta / tot.meta) * 100)} de la meta (${fmtS(tot.meta)})` : 'Falta cargar las metas'}</Tile>
-            <Tile label="Departamentos vendidos" value={fmtN(tot.vendidas)} />
-            <Tile label="Separaciones activas" value={fmtN(tot.separadas)} />
+            <Tile label={`Vendidos (${unidad})`} value={fmtN(tot.vendidas)} />
+            <Tile label={`Separaciones activas (${unidad})`} value={fmtN(tot.separadas)} />
             <Tile label="Cobrado acumulado" value={fmtS(tot.cobrado)} />
           </div>
 
@@ -212,7 +242,7 @@ export default function StatusProyectoPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-[#003D7D]/[0.03] border-b border-gray-100">
-                  {['Proyecto', 'Meta', 'Venta', '% meta', 'Vendidos', 'Separaciones', 'Disponibles', 'Precio m²', 'Cobrado'].map(h => (
+                  {columnas.map(h => (
                     <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-[#003D7D]/60 uppercase tracking-wide whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
@@ -222,15 +252,19 @@ export default function StatusProyectoPage() {
                   <tr key={p.id} onClick={() => setSeleccion(p.id)} className="border-b border-gray-50 cursor-pointer hover:bg-[#003D7D]/[0.03]">
                     <td className="px-4 py-3 font-medium text-gray-900 whitespace-nowrap">{p.nombre}</td>
                     {!s || !d ? (
-                      <td colSpan={8} className="px-4 py-3 text-xs text-red-500">{datos[p.id]?.error ?? 'Sin datos'}</td>
+                      <td colSpan={columnas.length - 1} className="px-4 py-3 text-xs text-red-500">{datos[p.id]?.error ?? 'Sin datos'}</td>
                     ) : (
                       <>
                         <td className="px-4 py-3 text-gray-600">{d.meta ? fmtS(d.meta) : <span className="text-gray-300">—</span>}</td>
                         <td className="px-4 py-3 text-gray-800">{fmtS(d.venta)}</td>
                         <td className="px-4 py-3 text-gray-600">{d.avance != null ? pct(d.avance) : <span className="text-gray-300">—</span>}</td>
-                        <td className="px-4 py-3 text-gray-800">{fmtN(d.vendidas)}</td>
-                        <td className="px-4 py-3 text-gray-800">{fmtN(d.separadas)}</td>
-                        <td className="px-4 py-3 text-gray-600">{d.disponibles != null ? fmtN(d.disponibles) : <span className="text-gray-300">—</span>}</td>
+                        <td className="px-4 py-3 text-gray-600">{fmtN(d.et.reservado)}</td>
+                        <td className="px-4 py-3 text-gray-600">{fmtN(d.et.promesado)}</td>
+                        <td className="px-4 py-3 text-gray-600">{fmtN(d.et.escriturado)}</td>
+                        <td className="px-4 py-3 text-gray-600">{fmtN(d.et.entregado)}</td>
+                        <td className="px-4 py-3 font-semibold text-gray-900">{fmtN(d.vendidas)}</td>
+                        {porUnidades && <td className="px-4 py-3 text-gray-600">{d.disponibles != null ? fmtN(d.disponibles) : '—'}</td>}
+                        {porUnidades && <td className="px-4 py-3 text-gray-600">{d.total != null ? fmtN(d.total) : '—'}</td>}
                         <td className="px-4 py-3 text-gray-600">{s.precioM2.vendidos ? fmtS(s.precioM2.vendidos) : '—'}</td>
                         <td className="px-4 py-3 text-gray-800">{fmtS(s.cobrado)}</td>
                       </>
@@ -240,12 +274,12 @@ export default function StatusProyectoPage() {
               </tbody>
             </table>
           </div>
-          <p className="text-xs text-gray-400">Toca un proyecto para ver su detalle. "—" significa que falta cargar ese dato fijo (meta o stock inicial) en el detalle del proyecto.</p>
+          <p className="text-xs text-gray-400">Toca un proyecto para ver su detalle. "—" significa que falta ese dato (la meta se carga en el detalle del proyecto).</p>
         </>
       ) : proyecto && cargado?.status ? (
         (() => {
           const s = cargado.status
-          const d = derivar(proyecto, s)
+          const d = derivar(proyecto, s, vista)
           const dona = [
             { name: 'Vendidos', value: d.vendidas, color: AZUL },
             { name: 'Separaciones activas', value: d.separadas, color: CELESTE },
@@ -255,9 +289,6 @@ export default function StatusProyectoPage() {
             .map(([k, v]) => ({ nombre: k === 's/d' ? 'Sin dato' : `${k} dorm.`, Vendidos: vendidosDe(v), Separación: v.reservado }))
           const pisos = Object.entries(s.porPiso).sort((a, b) => a[0].localeCompare(b[0]))
             .map(([k, v]) => ({ nombre: k === 's/d' ? 'Sin dato' : `Piso ${Number(k)}`, Vendidos: vendidosDe(v), Separación: v.reservado }))
-          const estacVend = vendidosDe(s.estacionamientos) + s.estacionamientos.reservado
-          const depVend = vendidosDe(s.depositos) + s.depositos.reservado
-          const otros = Object.entries(s.stock?.deptos.otros ?? {})
           return (
             <>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -270,26 +301,25 @@ export default function StatusProyectoPage() {
                     </div>
                   ) : 'Incluye estacionamientos y depósitos'}
                 </Tile>
-                <Tile label="Departamentos vendidos" value={fmtN(d.vendidas)}>
-                  <p>{fmtN(s.deptos.promesado)} minuta · {fmtN(s.deptos.escriturado)} escrituración · {fmtN(s.deptos.entregado)} entregados</p>
-                  {d.stock ? <p>de {fmtN(d.stock)} departamentos</p> : null}
+                <Tile label={`Vendidos (${unidad})`} value={fmtN(d.vendidas)}>
+                  <p>{fmtN(d.et.promesado)} minuta · {fmtN(d.et.escriturado)} escrituración · {fmtN(d.et.entregado)} entregados</p>
+                  {d.total != null ? <p>de {fmtN(d.total)} {unidad}</p> : null}
                 </Tile>
-                <Tile label="Separaciones activas" value={fmtN(d.separadas)}>{fmtS(s.venta.reservado)} en separaciones</Tile>
-                <Tile label="Departamentos disponibles" value={d.disponibles != null ? fmtN(d.disponibles) : '—'}>
-                  {s.stock ? 'Inventario real de Mobysuite' : d.disponibles != null ? 'Stock inicial − vendidas − separadas' : 'No se pudo leer el inventario'}
-                  {otros.length > 0 && <p>En otro estado: {otros.map(([k, n]) => `${fmtN(n)} ${k.toLowerCase()}`).join(', ')}</p>}
-                </Tile>
+                <Tile label={`Separaciones activas (${unidad})`} value={fmtN(d.separadas)}>{fmtS(s.venta.reservado)} en separaciones</Tile>
+                {porUnidades && (
+                  <Tile label={`Disponibles (${unidad})`} value={d.disponibles != null ? fmtN(d.disponibles) : '—'}>
+                    {d.disponibles != null ? 'Inventario real de Mobysuite' : 'No se pudo leer el inventario'}
+                    {d.otros.length > 0 && <p>En otro estado: {d.otros.map(([k, n]) => `${fmtN(n)} ${k.toLowerCase()}`).join(', ')}</p>}
+                  </Tile>
+                )}
                 <Tile label="Precio por m² (vendidos)" value={s.precioM2.vendidos ? fmtS(s.precioM2.vendidos) : '—'}>
                   {s.stock?.precioM2Ponderado ? `${fmtS(s.stock.precioM2Ponderado)} sobre área ponderada` : s.precioM2.todos ? `${fmtS(s.precioM2.todos)} incluyendo separaciones` : ''}
                 </Tile>
                 <Tile label="Cobrado acumulado" value={fmtS(s.cobrado)}>{d.cobradoPct != null ? `${pct(d.cobradoPct)} del valor de los contratos` : ''}</Tile>
-                <Tile label="Estac. y depósitos con contrato" value={fmtN(estacVend + depVend)}>
-                  {fmtN(estacVend)} estac.{s.stock ? ` de ${fmtN(s.stock.estacionamientos.total)}` : ''} · {fmtN(depVend)} dep.{s.stock ? ` de ${fmtN(s.stock.depositos.total)}` : ''}
-                </Tile>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                <Tarjeta titulo="Departamentos">
+                <Tarjeta titulo={VISTAS.find(v => v.id === vista)!.label}>
                   <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
@@ -304,7 +334,8 @@ export default function StatusProyectoPage() {
                   </div>
                 </Tarjeta>
 
-                <Tarjeta titulo="Por número de dormitorios">
+                {(vista === 'contratos' || vista === 'deptos') && (<>
+                <Tarjeta titulo="Departamentos por dormitorios (según contratos)">
                   <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={dorm} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
@@ -320,7 +351,7 @@ export default function StatusProyectoPage() {
                   </div>
                 </Tarjeta>
 
-                <Tarjeta titulo="Por piso">
+                <Tarjeta titulo="Departamentos por piso (según contratos)">
                   <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={pisos} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
@@ -335,6 +366,7 @@ export default function StatusProyectoPage() {
                     </ResponsiveContainer>
                   </div>
                 </Tarjeta>
+                </>)}
               </div>
 
               <Tarjeta titulo="Datos fijos del proyecto">
