@@ -1,9 +1,11 @@
 import { authFetch } from '../../../api/authFetch'
 
-export interface Conteo { promesado: number; reservado: number }
+/** Unidades o montos por etapa: minuta (promesado), escriturado y entregado son vendidos; reservado es separación. */
+export interface Conteo { promesado: number; escriturado: number; entregado: number; reservado: number }
+export const vendidosDe = (c: Conteo) => c.promesado + c.escriturado + c.entregado
 
 /** Resumen comercial de un proyecto, ya agregado en el servidor (sin datos de clientes). */
-export interface StockTipo { total: number; disponible: number; promesado: number; reservado: number }
+export interface StockTipo extends Conteo { total: number; disponible: number; otros: Record<string, number> }
 
 /** Inventario real del proyecto (assets de Mobysuite). */
 export interface StockMobysuite {
@@ -23,7 +25,7 @@ export interface StatusMobysuite {
   depositos: Conteo
   venta: Conteo          // suma de precioTotal de los contratos (incluye estacionamientos y depósitos)
   ventaDeptos: Conteo
-  precioM2: { minutas: number | null; todos: number | null }
+  precioM2: { vendidos: number | null; todos: number | null }
   porDormitorios: Record<string, Conteo>
   porPiso: Record<string, Conteo>
   cobrado: number

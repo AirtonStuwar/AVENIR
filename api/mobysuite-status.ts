@@ -25,8 +25,14 @@ interface MobyContrato {
   pagos?: MobyPago[]
 }
 
-type Conteo = { promesado: number; reservado: number }
-const vacio = (): Conteo => ({ promesado: 0, reservado: 0 })
+type Etapa = 'promesado' | 'escriturado' | 'entregado' | 'reservado'
+type Conteo = Record<Etapa, number>
+const vacio = (): Conteo => ({ promesado: 0, escriturado: 0, entregado: 0, reservado: 0 })
+
+// PROMESADO (minuta), ESCRITURADO y ENTREGADO son unidades vendidas; RESERVADO es separación
+const ETAPAS: Record<string, Etapa> = { PROMESADO: 'promesado', ESCRITURADO: 'escriturado', ENTREGADO: 'entregado', RESERVADO: 'reservado' }
+const etapaDe = (estado?: string): Etapa | null => ETAPAS[(estado ?? '').trim().toUpperCase()] ?? null
+const esVendido = (e: Etapa | null) => e === 'promesado' || e === 'escriturado' || e === 'entregado'
 
 // Bien del inventario (assets/all-assets)
 interface MobyAsset {
@@ -36,15 +42,15 @@ interface MobyAsset {
   saleValue?: number
   weightedArea?: number
 }
-type StockTipo = { total: number; disponible: number; promesado: number; reservado: number }
+type StockTipo = Conteo & { total: number; disponible: number; otros: Record<string, number> }
 type Stock = {
   deptos: StockTipo
   estacionamientos: StockTipo
   depositos: StockTipo
   disponiblesPorPiso: Record<string, number>
-  precioM2Ponderado: number | null   // venta de deptos con minuta ÷ su área ponderada
+  precioM2Ponderado: number | null   // venta de deptos vendidos ÷ su área ponderada
 }
-const vacioStock = (): StockTipo => ({ total: 0, disponible: 0, promesado: 0, reservado: 0 })
+const vacioStock = (): StockTipo => ({ ...vacio(), total: 0, disponible: 0, otros: {} })
 
 function resumirStock(assets: MobyAsset[]): Stock {
   const deptos = vacioStock(), estacionamientos = vacioStock(), depositos = vacioStock()
@@ -55,16 +61,17 @@ function resumirStock(assets: MobyAsset[]): Stock {
     const dest = tipo === 'DEPARTAMENTO' ? deptos : tipo === 'ESTACIONAMIENTO' ? estacionamientos : tipo === 'DEPOSITO' ? depositos : null
     if (!dest) continue
     dest.total++
-    const st = (a.status ?? '').toUpperCase()
+    const st = (a.status ?? '').trim().toUpperCase()
+    const etapa = etapaDe(st)
     if (st === 'DISPONIBLE') dest.disponible++
-    else if (st === 'PROMESADO') dest.promesado++
-    else if (st === 'RESERVADO') dest.reservado++
+    else if (etapa) dest[etapa]++
+    else dest.otros[st || 'SIN ESTADO'] = (dest.otros[st || 'SIN ESTADO'] ?? 0) + 1
     if (tipo === 'DEPARTAMENTO') {
       if (st === 'DISPONIBLE') {
         const piso = String(a.floor ?? 's/d').padStart(2, '0')
         disponiblesPorPiso[piso] = (disponiblesPorPiso[piso] ?? 0) + 1
       }
-      if (st === 'PROMESADO' && a.saleValue && a.weightedArea) { venta += a.saleValue; area += a.weightedArea }
+      if (esVendido(etapa) && a.saleValue && a.weightedArea) { venta += a.saleValue; area += a.weightedArea }
     }
   }
   return { deptos, estacionamientos, depositos, disponiblesPorPiso, precioM2Ponderado: area ? venta / area : null }
@@ -129,7 +136,7 @@ export default async function handler(req: Request): Promise<Response> {
     const deptos = vacio(), estacionamientos = vacio(), depositos = vacio()
     const venta = vacio()                  // suma de precioTotal de los contratos por estado (incluye estacionamientos y depósitos)
     const ventaDeptos = vacio()            // suma de valorVenta de los departamentos
-    const m2 = { minutas: { venta: 0, superficie: 0 }, todos: { venta: 0, superficie: 0 } }
+    const m2 = { vendidos: { venta: 0, superficie: 0 }, todos: { venta: 0, superficie: 0 } }
     const porDormitorios: Record<string, Conteo> = {}
     const porPiso: Record<string, Conteo> = {}
     let cobrado = 0, valorContratos = 0
@@ -137,15 +144,16 @@ export default async function handler(req: Request): Promise<Response> {
     for (const c of contratos) {
       const est = (c.estadoContrato ?? 'SIN ESTADO').toUpperCase()
       contratosPorEstado[est] = (contratosPorEstado[est] ?? 0) + 1
-      const clave = est === 'PROMESADO' ? 'promesado' : est === 'RESERVADO' ? 'reservado' : null
+      const clave = etapaDe(est)
       if (clave) venta[clave] += c.precioTotal ?? 0
       valorContratos += c.precioTotal ?? 0
 
       for (const b of c.bienes ?? []) {
         if (b.eliminadoContrato) continue
         const tipo = (b.tipoBien ?? '').toUpperCase()
-        const estBien = (b.estadoBien ?? '').toUpperCase()
-        const k = estBien === 'PROMESADO' ? 'promesado' : estBien === 'RESERVADO' ? 'reservado' : null
+        const estBien = (b.estadoBien ?? '').trim().toUpperCase()
+        // Si el bien trae un estado que no se reconoce, manda la etapa del contrato
+        const k = estBien === 'DISPONIBLE' ? null : etapaDe(estBien) ?? clave
         if (!k) continue
         if (tipo === 'ESTACIONAMIENTO') estacionamientos[k]++
         else if (tipo === 'DEPOSITO') depositos[k]++
@@ -154,9 +162,9 @@ export default async function handler(req: Request): Promise<Response> {
           ventaDeptos[k] += b.valorVenta ?? 0
           m2.todos.venta += b.valorVenta ?? 0
           m2.todos.superficie += b.superficieTotal ?? 0
-          if (k === 'promesado') {
-            m2.minutas.venta += b.valorVenta ?? 0
-            m2.minutas.superficie += b.superficieTotal ?? 0
+          if (esVendido(k)) {
+            m2.vendidos.venta += b.valorVenta ?? 0
+            m2.vendidos.superficie += b.superficieTotal ?? 0
           }
           const dorm = String(b.numeroDeDormitorios ?? 's/d')
           const piso = String(b.piso ?? 's/d').padStart(2, '0')
@@ -178,7 +186,7 @@ export default async function handler(req: Request): Promise<Response> {
       deptos, estacionamientos, depositos,
       venta, ventaDeptos,
       precioM2: {
-        minutas: m2.minutas.superficie ? m2.minutas.venta / m2.minutas.superficie : null,
+        vendidos: m2.vendidos.superficie ? m2.vendidos.venta / m2.vendidos.superficie : null,
         todos: m2.todos.superficie ? m2.todos.venta / m2.todos.superficie : null,
       },
       porDormitorios, porPiso,

@@ -7,7 +7,7 @@ import { useAuthStore } from '../store/authStore'
 import { ROLES } from '../features/solicitud/types/solicitud'
 import { getProyectosConMobysuite, updateProyecto } from '../features/proyecto/services/proyectoService'
 import type { Proyecto } from '../features/proyecto/types/proyecto'
-import { getStatusMobysuite, type StatusMobysuite } from '../features/status-proyecto/services/statusProyectoService'
+import { getStatusMobysuite, vendidosDe, type StatusMobysuite } from '../features/status-proyecto/services/statusProyectoService'
 
 const AZUL = '#003D7D'
 const CELESTE = '#8CB8E8'
@@ -40,7 +40,7 @@ function Tarjeta({ titulo, children }: { titulo: string; children: React.ReactNo
 
 // Cifras derivadas de un proyecto (datos fijos + Mobysuite)
 function derivar(p: Proyecto, s: StatusMobysuite) {
-  const vendidas = s.deptos.promesado
+  const vendidas = vendidosDe(s.deptos)
   const separadas = s.deptos.reservado
   // El stock sale del inventario de Mobysuite; solo si no se pudo leer se usa el stock inicial cargado a mano
   const stock = s.stock?.deptos.total ?? p.stock_inicial ?? null
@@ -48,7 +48,7 @@ function derivar(p: Proyecto, s: StatusMobysuite) {
     ? s.stock.deptos.disponible
     : stock != null ? Math.max(0, stock - vendidas - separadas) : null
   const meta = p.meta_proyectada ?? null
-  const venta = s.venta.promesado
+  const venta = vendidosDe(s.venta)
   return {
     vendidas, separadas, stock, disponibles, meta, venta,
     avance: meta ? (venta / meta) * 100 : null,
@@ -189,7 +189,7 @@ export default function StatusProyectoPage() {
       <div className="flex gap-2 rounded-xl bg-blue-50 border border-blue-100 px-4 py-3 text-xs text-blue-900">
         <Info size={14} className="shrink-0 mt-0.5" />
         <p>
-          Cifras en vivo de Mobysuite (departamentos con minuta = vendidos; con separación = separaciones activas; el stock sale del inventario).
+          Cifras en vivo de Mobysuite (vendidos = minuta + escrituración + entregados; separaciones activas aparte; el stock sale del inventario).
           Aún no se muestra la evolución mes a mes ni las caídas: Mobysuite no entrega los contratos caídos; ese historial se irá armando con fotos periódicas.
         </p>
       </div>
@@ -202,8 +202,8 @@ export default function StatusProyectoPage() {
       ) : seleccion === 'todos' ? (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <Tile label="Venta en minutas (todos)" value={fmtS(tot.venta)}>{tot.meta > 0 ? `${pct((tot.venta / tot.meta) * 100)} de la meta (${fmtS(tot.meta)})` : 'Falta cargar las metas'}</Tile>
-            <Tile label="Departamentos vendidos (minuta)" value={fmtN(tot.vendidas)} />
+            <Tile label="Venta (todos)" value={fmtS(tot.venta)}>{tot.meta > 0 ? `${pct((tot.venta / tot.meta) * 100)} de la meta (${fmtS(tot.meta)})` : 'Falta cargar las metas'}</Tile>
+            <Tile label="Departamentos vendidos" value={fmtN(tot.vendidas)} />
             <Tile label="Separaciones activas" value={fmtN(tot.separadas)} />
             <Tile label="Cobrado acumulado" value={fmtS(tot.cobrado)} />
           </div>
@@ -212,7 +212,7 @@ export default function StatusProyectoPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-[#003D7D]/[0.03] border-b border-gray-100">
-                  {['Proyecto', 'Meta', 'Venta en minutas', '% meta', 'Vendidos', 'Separaciones', 'Disponibles', 'Precio m²', 'Cobrado'].map(h => (
+                  {['Proyecto', 'Meta', 'Venta', '% meta', 'Vendidos', 'Separaciones', 'Disponibles', 'Precio m²', 'Cobrado'].map(h => (
                     <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-[#003D7D]/60 uppercase tracking-wide whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
@@ -231,7 +231,7 @@ export default function StatusProyectoPage() {
                         <td className="px-4 py-3 text-gray-800">{fmtN(d.vendidas)}</td>
                         <td className="px-4 py-3 text-gray-800">{fmtN(d.separadas)}</td>
                         <td className="px-4 py-3 text-gray-600">{d.disponibles != null ? fmtN(d.disponibles) : <span className="text-gray-300">—</span>}</td>
-                        <td className="px-4 py-3 text-gray-600">{s.precioM2.minutas ? fmtS(s.precioM2.minutas) : '—'}</td>
+                        <td className="px-4 py-3 text-gray-600">{s.precioM2.vendidos ? fmtS(s.precioM2.vendidos) : '—'}</td>
                         <td className="px-4 py-3 text-gray-800">{fmtS(s.cobrado)}</td>
                       </>
                     )}
@@ -247,19 +247,22 @@ export default function StatusProyectoPage() {
           const s = cargado.status
           const d = derivar(proyecto, s)
           const dona = [
-            { name: 'Vendidas (minuta)', value: d.vendidas, color: AZUL },
+            { name: 'Vendidos', value: d.vendidas, color: AZUL },
             { name: 'Separaciones activas', value: d.separadas, color: CELESTE },
             ...(d.disponibles != null ? [{ name: 'Disponibles', value: d.disponibles, color: GRIS }] : []),
           ]
           const dorm = Object.entries(s.porDormitorios).sort((a, b) => a[0].localeCompare(b[0]))
-            .map(([k, v]) => ({ nombre: k === 's/d' ? 'Sin dato' : `${k} dorm.`, Minuta: v.promesado, Separación: v.reservado }))
+            .map(([k, v]) => ({ nombre: k === 's/d' ? 'Sin dato' : `${k} dorm.`, Vendidos: vendidosDe(v), Separación: v.reservado }))
           const pisos = Object.entries(s.porPiso).sort((a, b) => a[0].localeCompare(b[0]))
-            .map(([k, v]) => ({ nombre: k === 's/d' ? 'Sin dato' : `Piso ${Number(k)}`, Minuta: v.promesado, Separación: v.reservado }))
+            .map(([k, v]) => ({ nombre: k === 's/d' ? 'Sin dato' : `Piso ${Number(k)}`, Vendidos: vendidosDe(v), Separación: v.reservado }))
+          const estacVend = vendidosDe(s.estacionamientos) + s.estacionamientos.reservado
+          const depVend = vendidosDe(s.depositos) + s.depositos.reservado
+          const otros = Object.entries(s.stock?.deptos.otros ?? {})
           return (
             <>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 <Tile label="Meta proyectada" value={d.meta ? fmtS(d.meta) : '—'}>{d.meta ? '' : 'Falta cargarla (botón Editar datos)'}</Tile>
-                <Tile label="Venta en minutas" value={fmtS(d.venta)}>
+                <Tile label="Venta" value={fmtS(d.venta)}>
                   {d.avance != null ? (
                     <div>
                       <div className="h-1.5 rounded-full bg-gray-100 overflow-hidden mb-1"><div className="h-full rounded-full" style={{ width: `${Math.min(100, d.avance)}%`, background: AZUL }} /></div>
@@ -267,17 +270,21 @@ export default function StatusProyectoPage() {
                     </div>
                   ) : 'Incluye estacionamientos y depósitos'}
                 </Tile>
-                <Tile label="Departamentos vendidos (minuta)" value={fmtN(d.vendidas)}>{d.stock ? `de ${fmtN(d.stock)} departamentos` : ''}</Tile>
+                <Tile label="Departamentos vendidos" value={fmtN(d.vendidas)}>
+                  <p>{fmtN(s.deptos.promesado)} minuta · {fmtN(s.deptos.escriturado)} escrituración · {fmtN(s.deptos.entregado)} entregados</p>
+                  {d.stock ? <p>de {fmtN(d.stock)} departamentos</p> : null}
+                </Tile>
                 <Tile label="Separaciones activas" value={fmtN(d.separadas)}>{fmtS(s.venta.reservado)} en separaciones</Tile>
                 <Tile label="Departamentos disponibles" value={d.disponibles != null ? fmtN(d.disponibles) : '—'}>
                   {s.stock ? 'Inventario real de Mobysuite' : d.disponibles != null ? 'Stock inicial − vendidas − separadas' : 'No se pudo leer el inventario'}
+                  {otros.length > 0 && <p>En otro estado: {otros.map(([k, n]) => `${fmtN(n)} ${k.toLowerCase()}`).join(', ')}</p>}
                 </Tile>
-                <Tile label="Precio por m² (minutas)" value={s.precioM2.minutas ? fmtS(s.precioM2.minutas) : '—'}>
+                <Tile label="Precio por m² (vendidos)" value={s.precioM2.vendidos ? fmtS(s.precioM2.vendidos) : '—'}>
                   {s.stock?.precioM2Ponderado ? `${fmtS(s.stock.precioM2Ponderado)} sobre área ponderada` : s.precioM2.todos ? `${fmtS(s.precioM2.todos)} incluyendo separaciones` : ''}
                 </Tile>
                 <Tile label="Cobrado acumulado" value={fmtS(s.cobrado)}>{d.cobradoPct != null ? `${pct(d.cobradoPct)} del valor de los contratos` : ''}</Tile>
-                <Tile label="Estac. y depósitos con contrato" value={fmtN(s.estacionamientos.promesado + s.estacionamientos.reservado + s.depositos.promesado + s.depositos.reservado)}>
-                  {fmtN(s.estacionamientos.promesado + s.estacionamientos.reservado)} estac.{s.stock ? ` de ${fmtN(s.stock.estacionamientos.total)}` : ''} · {fmtN(s.depositos.promesado + s.depositos.reservado)} dep.{s.stock ? ` de ${fmtN(s.stock.depositos.total)}` : ''}
+                <Tile label="Estac. y depósitos con contrato" value={fmtN(estacVend + depVend)}>
+                  {fmtN(estacVend)} estac.{s.stock ? ` de ${fmtN(s.stock.estacionamientos.total)}` : ''} · {fmtN(depVend)} dep.{s.stock ? ` de ${fmtN(s.stock.depositos.total)}` : ''}
                 </Tile>
               </div>
 
@@ -306,7 +313,7 @@ export default function StatusProyectoPage() {
                         <YAxis allowDecimals={false} tick={{ fontSize: 12 }} axisLine={false} tickLine={false} />
                         <Tooltip />
                         <Legend verticalAlign="bottom" iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-                        <Bar dataKey="Minuta" stackId="a" fill={AZUL} maxBarSize={44} />
+                        <Bar dataKey="Vendidos" stackId="a" fill={AZUL} maxBarSize={44} />
                         <Bar dataKey="Separación" stackId="a" fill={CELESTE} maxBarSize={44} radius={[4, 4, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
@@ -322,7 +329,7 @@ export default function StatusProyectoPage() {
                         <YAxis allowDecimals={false} tick={{ fontSize: 12 }} axisLine={false} tickLine={false} />
                         <Tooltip />
                         <Legend verticalAlign="bottom" iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-                        <Bar dataKey="Minuta" stackId="a" fill={AZUL} maxBarSize={32} />
+                        <Bar dataKey="Vendidos" stackId="a" fill={AZUL} maxBarSize={32} />
                         <Bar dataKey="Separación" stackId="a" fill={CELESTE} maxBarSize={32} radius={[4, 4, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
