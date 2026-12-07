@@ -9,7 +9,7 @@ export const config = { runtime: 'edge' }
 const RUTA = '/v1/api/integrations/prospects/search?sort=fechaCreacion,desc&page=0&size=500'
 
 // Solo se cuentan valores de campos de clasificación
-const CLASIFICACION = /origen|medio|fuente|source|canal|channel|medium|campa|utm|portal|estado|status|etapa|proyecto|project/i
+const CLASIFICACION = /origin|media$|contactType|origen|medio|fuente|source|canal|channel|medium|campa|utm|portal|estado|status|etapa|proyecto|project/i
 const PERSONAS = /user|usuario|owner|vendedor|ejecutivo|asesor/i
 const DATO_PERSONAL = /rut|dni|mail|correo|phone|fono|celular|direcc|address|apellido|razon|calle/i
 
