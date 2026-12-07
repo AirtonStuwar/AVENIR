@@ -2,45 +2,38 @@ import { createClient } from '@supabase/supabase-js'
 
 export const config = { runtime: 'edge' }
 
-// Leads de Mobysuite (lista de clientes), SOLO CIFRAS: por mes de ingreso, origen y si llegó a cotizar.
+// Leads de Mobysuite (prospectos), SOLO CIFRAS: por mes de registro, proyecto, medio, campaña y si llegó a cotizar.
 // No devuelve ningún dato personal y no persiste nada. Se consulta una página por llamada.
+// La API de Mobysuite pide la búsqueda por POST; no crea ni modifica nada.
 // Uso: GET /api/mobysuite-leads?page=0
 
-const TAMANO = 1000
+const TAMANO = 500
 
-interface MobyCliente {
-  estado?: string | null          // Mobysuite guarda aquí el medio de llegada (a veces trae una ciudad)
-  fechaIngreso?: string | number | null
-  fechaUltimaCotizacion?: string | number | null
+interface MobyContacto { media?: string | null; campaign?: string | null; registrationDate?: string | number | null }
+interface MobyProspecto {
+  projectName?: string | null
+  registrationDate?: string | number | null
+  numberOfQuotes?: number | null
+  contactEvents?: MobyContacto[] | null
 }
 
-const DEPARTAMENTOS = new Set([
-  'AMAZONAS', 'ANCASH', 'APURIMAC', 'AREQUIPA', 'AYACUCHO', 'CAJAMARCA', 'CALLAO', 'CUSCO', 'HUANCAVELICA',
-  'HUANUCO', 'ICA', 'JUNIN', 'LA LIBERTAD', 'LAMBAYEQUE', 'LIMA', 'LORETO', 'MADRE DE DIOS', 'MOQUEGUA',
-  'PASCO', 'PIURA', 'PUNO', 'SAN MARTIN', 'TACNA', 'TUMBES', 'UCAYALI',
-])
-
-function origenDe(estado?: string | null): string {
-  const t = (estado ?? '').trim().toUpperCase()
-  if (!t) return 'SIN ORIGEN'
-  const sinTildes = t.normalize('NFD').replace(/[̀-ͯ]/g, '')
-  if (DEPARTAMENTOS.has(sinTildes) || sinTildes.startsWith('REGION')) return 'SIN ORIGEN'
-  // Nunca devolver texto que pueda ser un dato personal
-  if (t.length > 40 || t.includes('@') || /\d{6,}/.test(t)) return 'OTROS'
-  return t
+// Nunca devolver texto que pueda ser un dato personal
+function limpio(texto: string | null | undefined, vacio: string): string {
+  const t = (texto ?? '').trim()
+  if (!t) return vacio
+  return t.length > 100 || t.includes('@') || /\d{7,}/.test(t) ? 'OTROS' : t
 }
 
-// 'YYYY-MM' o null. Acepta ISO, dd-mm-aaaa, dd/mm/aaaa y milisegundos
-function mesDe(fecha?: string | number | null): string | null {
+// 'YYYY-MM-DD…' ordenable, o null. Acepta ISO, dd-mm-aaaa, dd/mm/aaaa y milisegundos
+function fechaIso(fecha?: string | number | null): string | null {
   if (fecha === null || fecha === undefined || fecha === '') return null
   if (typeof fecha === 'number') {
     const d = new Date(fecha)
-    return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 7)
+    return Number.isNaN(d.getTime()) ? null : d.toISOString()
   }
-  const iso = /^(\d{4})-(\d{2})/.exec(fecha)
-  if (iso) return `${iso[1]}-${iso[2]}`
-  const lat = /^\d{1,2}[-/](\d{1,2})[-/](\d{4})/.exec(fecha)
-  return lat ? `${lat[2]}-${lat[1].padStart(2, '0')}` : null
+  if (/^\d{4}-\d{2}/.test(fecha)) return fecha
+  const lat = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(.*)$/.exec(fecha)
+  return lat ? `${lat[3]}-${lat[2].padStart(2, '0')}-${lat[1].padStart(2, '0')}${lat[4]}` : null
 }
 
 async function getToken(host: string, clientId: string, clientSecret: string): Promise<string> {
@@ -63,6 +56,8 @@ async function requireRol(req: Request): Promise<boolean> {
   return [1, 9].includes(rolRow?.rol as number)
 }
 
+type Grupo = { mes: string | null; proyecto: string; medio: string; campana: string; leads: number; cotizaron: number }
+
 export default async function handler(req: Request): Promise<Response> {
   if (!(await requireRol(req))) return Response.json({ error: 'No autorizado' }, { status: 401 })
 
@@ -76,30 +71,36 @@ export default async function handler(req: Request): Promise<Response> {
 
   try {
     const token = await getToken(MOBY_HOST, MOBY_CLIENT_ID, MOBY_CLIENT_SECRET)
-    const res = await fetch(`${MOBY_HOST}/v1/api/integrations/customers/list-customers-pageable?page=${page}&size=${TAMANO}`, {
-      headers: { Authorization: `Bearer ${token}` },
+    const res = await fetch(`${MOBY_HOST}/v1/api/integrations/prospects/search?sort=fechaCreacion,desc&page=${page}&size=${TAMANO}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: '{}',
       signal: AbortSignal.timeout(22000),
     })
     if (!res.ok) return Response.json({ error: `Mobysuite respondió ${res.status}` }, { status: 502 })
-    const json = await res.json() as { content?: MobyCliente[]; totalElements?: number; totalPages?: number }
-    const clientes = json.content ?? []
+    const json = await res.json() as { content?: MobyProspecto[]; totalElements?: number; totalPages?: number }
+    const prospectos = json.content ?? []
 
-    const grupos = new Map<string, { mes: string | null; origen: string; leads: number; cotizaron: number }>()
-    for (const c of clientes) {
-      const mes = mesDe(c.fechaIngreso)
-      const origen = origenDe(c.estado)
-      const clave = `${mes}|${origen}`
-      const g = grupos.get(clave) ?? { mes, origen, leads: 0, cotizaron: 0 }
+    const grupos = new Map<string, Grupo>()
+    for (const p of prospectos) {
+      // El medio y la campaña de un lead son los de su primer contacto que los tenga
+      const contactos = [...(p.contactEvents ?? [])].sort((a, b) => (fechaIso(a.registrationDate) ?? '9').localeCompare(fechaIso(b.registrationDate) ?? '9'))
+      const mes = fechaIso(p.registrationDate)?.slice(0, 7) ?? null
+      const proyecto = limpio(p.projectName, 'Sin proyecto')
+      const medio = limpio(contactos.find(c => c.media?.trim())?.media, 'Sin medio').toUpperCase()
+      const campana = limpio(contactos.find(c => c.campaign?.trim())?.campaign, '')
+      const clave = JSON.stringify([mes, proyecto, medio, campana])
+      const g = grupos.get(clave) ?? { mes, proyecto, medio, campana, leads: 0, cotizaron: 0 }
       g.leads++
-      if (c.fechaUltimaCotizacion) g.cotizaron++
+      if ((p.numberOfQuotes ?? 0) > 0) g.cotizaron++
       grupos.set(clave, g)
     }
 
-    const total = json.totalElements ?? clientes.length
+    const total = json.totalElements ?? prospectos.length
     return Response.json({
       total,
       paginas: json.totalPages ?? Math.ceil(total / TAMANO),
-      revisados: clientes.length,
+      revisados: prospectos.length,
       grupos: [...grupos.values()],
     })
   } catch (err) {

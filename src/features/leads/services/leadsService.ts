@@ -1,10 +1,10 @@
 import { authFetch } from '../../../api/authFetch'
 
-/** Cifras de leads (sin datos personales) por mes de ingreso y origen. */
-export interface GrupoLeads { mes: string | null; origen: string; leads: number; cotizaron: number }
+/** Cifras de leads (sin datos personales) por mes de registro, proyecto, medio y campaña. */
+export interface GrupoLeads { mes: string | null; proyecto: string; medio: string; campana: string; leads: number; cotizaron: number }
 interface PaginaLeads { total: number; paginas: number; revisados: number; grupos: GrupoLeads[] }
 
-async function getPagina(page: number): Promise<PaginaLeads> {
+async function pedirPagina(page: number): Promise<PaginaLeads> {
   const res = await authFetch(`/api/mobysuite-leads?page=${page}`)
   if (!res.ok) {
     const err = await res.json().catch(() => ({})) as { error?: string }
@@ -12,6 +12,9 @@ async function getPagina(page: number): Promise<PaginaLeads> {
   }
   return res.json() as Promise<PaginaLeads>
 }
+
+// Un reintento: son muchas páginas y alguna puede demorar de más
+const getPagina = (page: number) => pedirPagina(page).catch(() => pedirPagina(page))
 
 /** Recorre todas las páginas de Mobysuite, de 4 en 4, avisando el avance. */
 export async function getLeads(onAvance: (hechas: number, total: number) => void) {

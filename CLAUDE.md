@@ -1247,10 +1247,10 @@ Página `/status-proyecto` — **ADMIN (1) y APROBADOR (9)** (se dejó restringi
 
 ## Módulo Leads (2026-12)
 
-Página `/leads` (ítem "Leads" bajo Status de Proyecto) — **solo ADMIN y APROBADOR**, y **solo cifras** (decisión del usuario: sin lista de nombres ni teléfonos). Fuente: lista de clientes de Mobysuite (`customers/list-customers-pageable`, ~17,000), consultada **en vivo y sin guardar nada**. `api/mobysuite-leads.ts` devuelve una página de 1000 por llamada, ya agregada por mes de ingreso, origen y si cotizó (ningún dato personal); `leadsService.getLeads()` recorre las páginas de 4 en 4.
-- **El origen (medio de llegada) viene en el campo `estado` del cliente** (FACEBOOK, CERCO, PORTAL NEXO, GOOGLE…). A veces trae una ciudad: departamentos del Perú, "Región…" y vacíos se muestran como "Sin origen".
-- **Cotizó** = tiene `fechaUltimaCotizacion`. La lista no trae el proyecto, por eso no hay filtro por proyecto (saldría de las cotizaciones).
-- La documentación de la API está en Postman (colección "Mobysuite 2.0 integraciones Clientes"). `prospects/search` solo acepta POST (no se usa). El costo por lead de Facebook requiere la inversión de Meta (pendiente con la agencia Norte Digital).
+Página `/leads` (ítem "Leads" bajo Status de Proyecto) — **solo ADMIN y APROBADOR**, y **solo cifras** (decisión del usuario: sin lista de nombres ni teléfonos). Fuente: **prospectos** de Mobysuite (`POST /v1/api/integrations/prospects/search`, ~17,700; es una búsqueda, no modifica nada), consultada **en vivo y sin guardar nada**. `api/mobysuite-leads.ts` devuelve una página de 500 por llamada, ya agregada por mes de registro, proyecto, medio, campaña y si cotizó (`numberOfQuotes > 0`); `leadsService.getLeads()` recorre las páginas de 4 en 4 con un reintento.
+- **Medio y campaña de un lead = los de su primer `contactEvents` que los tenga** (`media`: FACEBOOK, INSTAGRAM, NEXO INMOBILIARIO…; `campaign`: las de la agencia Norte Digital empiezan con "[NDPE]").
+- **No usar la lista de clientes (`customers/list-customers-pageable`) para el origen:** su campo `estado` solo lo trae casi en los registros de feb-2026 (la primera versión mostraba 81% sin origen).
+- La documentación de la API está en Postman (colección "Mobysuite 2.0 integraciones Clientes"). El costo por lead requiere la inversión por campaña de Norte Digital (pendiente).
 
 ---
 
