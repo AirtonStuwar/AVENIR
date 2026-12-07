@@ -105,6 +105,7 @@ export default function ARendirDetallePage() {
 
   const [solicitud,     setSolicitud]     = useState<SolicitudARendir | null>(null)
   const [detalles,      setDetalles]      = useState<ARendirDetalle[]>([])
+  const [avisoSustentoOpen, setAvisoSustentoOpen] = useState(false)
   const [loading,       setLoading]       = useState(true)
   const [actionLoading, setActionLoading] = useState(false)
 
@@ -607,6 +608,11 @@ export default function ARendirDetallePage() {
   const canMarcarPagado   = solicitud?.estado === 'Aprobado' && (isVisualizador || isAdmin)
   const canEnviarRendicion = solicitud?.estado === 'Pagado' && (isAdmin || ((userRole === ROLES.USUARIO) && isOwner))
   const canCerrar         = solicitud?.estado === 'En Revision' && (isVisualizador || isEvaluador || isAdmin)
+  // Solo advierte (el sustento sigue siendo opcional): no hay sustento general y algún gasto va sin comprobante
+  const gastosSinArchivo = detalles.filter(d => !d.archivo_path).length
+  const faltaSustento = !solicitud?.documento_sustento_path && (detalles.length === 0 || gastosSinArchivo > 0)
+  const textoFaltaSustento = 'No has subido el documento sustento' +
+    (gastosSinArchivo > 0 ? ` y ${gastosSinArchivo} de ${detalles.length} gastos no tienen comprobante adjunto.` : '.')
   // Mismos roles que pueden cerrar: si pueden dar por buena la rendición, también pueden decir "le falta algo"
   const canDevolverRendicion = canCerrar
 
@@ -861,7 +867,7 @@ export default function ARendirDetallePage() {
           {/* USUARIO/ADMIN: Enviar rendición con firma (Pagado) */}
           {canEnviarRendicion && (
             <button
-              onClick={() => handleIniciarEnvioRendicion()}
+              onClick={() => faltaSustento ? setAvisoSustentoOpen(true) : handleIniciarEnvioRendicion()}
               disabled={actionLoading}
               className="flex items-center gap-1.5 h-9 px-4 rounded-xl bg-[#003D7D] text-white text-xs font-semibold hover:bg-[#002D5C] disabled:opacity-50 transition-colors"
             >
@@ -953,6 +959,14 @@ export default function ARendirDetallePage() {
         <div className="bg-blue-50 border border-blue-200 rounded-2xl px-5 py-4">
           <p className="text-xs font-semibold text-blue-700 uppercase mb-1">Dinero recibido</p>
           <p className="text-sm text-blue-800">El adelanto fue entregado. Agrega los gastos realizados y luego haz clic en "Enviar rendición".</p>
+        </div>
+      )}
+
+      {/* Advertencia mientras rinden: falta el sustento */}
+      {canEnviarRendicion && faltaSustento && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl px-5 py-4">
+          <p className="text-xs font-semibold text-amber-700 uppercase mb-1">Falta el sustento</p>
+          <p className="text-sm text-amber-800">{textoFaltaSustento} Súbelo antes de enviar la rendición.</p>
         </div>
       )}
 
@@ -1348,6 +1362,16 @@ export default function ARendirDetallePage() {
         proyectoId={solicitud?.proyecto_id ?? null}
         onConfirm={handleConfirmPago}
         onCancel={() => setPagoOpen(false)}
+      />
+
+      <ConfirmModal
+        open={avisoSustentoOpen}
+        title="Falta el sustento"
+        message={`${textoFaltaSustento} Si la envías así, te la pueden devolver. Pulsa "Cancelar" para subirlo primero.`}
+        confirmLabel="Enviar de todas formas"
+        variant="red"
+        onConfirm={() => { setAvisoSustentoOpen(false); handleIniciarEnvioRendicion() }}
+        onCancel={() => setAvisoSustentoOpen(false)}
       />
 
       <FirmaModal
