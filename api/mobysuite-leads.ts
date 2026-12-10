@@ -111,14 +111,14 @@ export default async function handler(req: Request): Promise<Response> {
       g.leads++
       if ((p.numberOfQuotes ?? 0) > 0) g.cotizaron++
       // Contactos como el reporte de Mobysuite: cada cliente una vez por mes, con el medio de su primera llegada
-      // (con tipo y origen; los seguimientos no cuentan). La campaña puede venir solo en una repetición de esa llegada.
+      // (con tipo y origen; los seguimientos no cuentan). La campaña puede venir solo en una repetición del mismo mes.
       const llegadas = new Map<string | null, { medio: string; campana: string }>()
       for (const c of contactos) {
         if (!c.contactType?.trim() || !c.origin?.trim()) continue
         const mes = mesDe(c.registrationDate)
         const previo = llegadas.get(mes)
         if (!previo) llegadas.set(mes, { medio: medioDe(c.media), campana: limpio(c.campaign, '') })
-        else if (!previo.campana && previo.medio === medioDe(c.media)) previo.campana = limpio(c.campaign, '')
+        else if (!previo.campana) previo.campana = limpio(c.campaign, '')
       }
       for (const [mes, l] of llegadas) grupoDe(mes, proyecto, l.medio, l.campana).contactos++
     }
