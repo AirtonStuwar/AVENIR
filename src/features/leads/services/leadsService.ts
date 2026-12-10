@@ -1,7 +1,7 @@
 import { authFetch } from '../../../api/authFetch'
 
-/** Cifras de leads (sin datos personales) por mes de registro, proyecto, medio y campaña. */
-export interface GrupoLeads { mes: string | null; proyecto: string; medio: string; campana: string; leads: number; cotizaron: number }
+/** Cifras (sin datos personales) por mes, proyecto, medio y campaña. `leads`/`cotizaron` van por mes de registro; `contactos` por fecha de cada contacto. */
+export interface GrupoLeads { mes: string | null; proyecto: string; medio: string; campana: string; leads: number; cotizaron: number; contactos: number }
 interface PaginaLeads { total: number; paginas: number; revisados: number; grupos: GrupoLeads[] }
 
 async function pedirPagina(page: number): Promise<PaginaLeads> {

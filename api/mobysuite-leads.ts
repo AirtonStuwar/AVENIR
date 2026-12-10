@@ -2,7 +2,8 @@ import { createClient } from '@supabase/supabase-js'
 
 export const config = { runtime: 'edge' }
 
-// Leads de Mobysuite (prospectos), SOLO CIFRAS: por mes de registro, proyecto, medio, campaña y si llegó a cotizar.
+// Leads de Mobysuite (prospectos), SOLO CIFRAS por mes, proyecto, medio y campaña:
+// leads nuevos (por fecha de registro del prospecto, y si llegó a cotizar) y contactos (cada contacto por su fecha).
 // No devuelve ningún dato personal y no persiste nada. Se consulta una página por llamada.
 // La API de Mobysuite pide la búsqueda por POST; no crea ni modifica nada.
 // Uso: GET /api/mobysuite-leads?page=0
@@ -56,7 +57,7 @@ async function requireRol(req: Request): Promise<boolean> {
   return [1, 9].includes(rolRow?.rol as number)
 }
 
-type Grupo = { mes: string | null; proyecto: string; medio: string; campana: string; leads: number; cotizaron: number }
+type Grupo = { mes: string | null; proyecto: string; medio: string; campana: string; leads: number; cotizaron: number; contactos: number }
 
 export default async function handler(req: Request): Promise<Response> {
   if (!(await requireRol(req))) return Response.json({ error: 'No autorizado' }, { status: 401 })
@@ -82,18 +83,29 @@ export default async function handler(req: Request): Promise<Response> {
     const prospectos = json.content ?? []
 
     const grupos = new Map<string, Grupo>()
+    const grupoDe = (mes: string | null, proyecto: string, medio: string, campana: string): Grupo => {
+      const clave = JSON.stringify([mes, proyecto, medio, campana])
+      let g = grupos.get(clave)
+      if (!g) {
+        g = { mes, proyecto, medio, campana, leads: 0, cotizaron: 0, contactos: 0 }
+        grupos.set(clave, g)
+      }
+      return g
+    }
+    const mesDe = (fecha?: string | number | null) => fechaIso(fecha)?.slice(0, 7) ?? null
+    const medioDe = (texto?: string | null) => limpio(texto, 'Sin medio').toUpperCase()
+
     for (const p of prospectos) {
       // El medio y la campaña de un lead son los de su primer contacto que los tenga
       const contactos = [...(p.contactEvents ?? [])].sort((a, b) => (fechaIso(a.registrationDate) ?? '9').localeCompare(fechaIso(b.registrationDate) ?? '9'))
-      const mes = fechaIso(p.registrationDate)?.slice(0, 7) ?? null
       const proyecto = limpio(p.projectName, 'Sin proyecto')
-      const medio = limpio(contactos.find(c => c.media?.trim())?.media, 'Sin medio').toUpperCase()
+      const medio = medioDe(contactos.find(c => c.media?.trim())?.media)
       const campana = limpio(contactos.find(c => c.campaign?.trim())?.campaign, '')
-      const clave = JSON.stringify([mes, proyecto, medio, campana])
-      const g = grupos.get(clave) ?? { mes, proyecto, medio, campana, leads: 0, cotizaron: 0 }
+      const g = grupoDe(mesDe(p.registrationDate), proyecto, medio, campana)
       g.leads++
       if ((p.numberOfQuotes ?? 0) > 0) g.cotizaron++
-      grupos.set(clave, g)
+      // Cada contacto cuenta en su propio mes, medio y campaña, como el reporte de Mobysuite
+      for (const c of contactos) grupoDe(mesDe(c.registrationDate), proyecto, medioDe(c.media), limpio(c.campaign, '')).contactos++
     }
 
     const total = json.totalElements ?? prospectos.length

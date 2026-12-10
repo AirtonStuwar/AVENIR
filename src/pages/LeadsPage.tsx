@@ -1,12 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { Loader2, Megaphone, RefreshCw } from 'lucide-react'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useAuthStore } from '../store/authStore'
 import { ROLES } from '../features/solicitud/types/solicitud'
 import { getLeads, type GrupoLeads } from '../features/leads/services/leadsService'
 
 const AZUL = '#003D7D'
+const VERDE = '#34A853'
+const VISTAS = [
+  { id: 'contactos', nombre: 'Contactos' },
+  { id: 'leads', nombre: 'Leads nuevos' },
+  { id: 'todos', nombre: 'Todos' },
+] as const
+type Vista = typeof VISTAS[number]['id']
+type Cifras = { leads: number; cotizaron: number; contactos: number }
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic']
 
 const fmtN = (n: number) => n.toLocaleString('es-PE')
@@ -38,6 +46,7 @@ export default function LeadsPage() {
   const [hasta, setHasta] = useState('')
   const [medio, setMedio] = useState('')
   const [proyecto, setProyecto] = useState('')
+  const [vista, setVista] = useState<Vista>('contactos')
   const pedido = useRef(0)
 
   const cargar = useCallback(async () => {
@@ -60,35 +69,55 @@ export default function LeadsPage() {
   const delRango = (datos?.grupos ?? []).filter(g => enRango(g) && (!proyecto || g.proyecto === proyecto))
   const filtrados = medio ? delRango.filter(g => g.medio === medio) : delRango
 
-  const total = filtrados.reduce((a, g) => a + g.leads, 0)
-  const cotizaron = filtrados.reduce((a, g) => a + g.cotizaron, 0)
-  const totalRango = delRango.reduce((a, g) => a + g.leads, 0)
+  const verContactos = vista !== 'leads'
+  const verLeads = vista !== 'contactos'
+  // Medida principal: ordena las tablas y define el principal medio
+  const medida = verContactos ? 'contactos' : 'leads'
+  const nombreMedida = verContactos ? 'contactos' : 'leads'
+  const sumar = (grupos: GrupoLeads[]): Cifras => grupos.reduce<Cifras>(
+    (a, g) => ({ leads: a.leads + g.leads, cotizaron: a.cotizaron + g.cotizaron, contactos: a.contactos + g.contactos }),
+    { leads: 0, cotizaron: 0, contactos: 0 })
+  const suma = sumar(filtrados)
+  const sumaRango = sumar(delRango)
 
   const agrupar = (grupos: GrupoLeads[], clave: (g: GrupoLeads) => string) => {
-    const m = new Map<string, { leads: number; cotizaron: number }>()
+    const m = new Map<string, Cifras>()
     for (const g of grupos) {
       const k = clave(g)
       if (!k) continue
-      const v = m.get(k) ?? { leads: 0, cotizaron: 0 }
-      v.leads += g.leads; v.cotizaron += g.cotizaron
+      const v = m.get(k) ?? { leads: 0, cotizaron: 0, contactos: 0 }
+      v.leads += g.leads; v.cotizaron += g.cotizaron; v.contactos += g.contactos
       m.set(k, v)
     }
-    return [...m.entries()].sort((a, b) => b[1].leads - a[1].leads)
+    return [...m.entries()]
+      .filter(([, v]) => (verContactos && v.contactos > 0) || (verLeads && v.leads > 0))
+      .sort((a, b) => b[1][medida] - a[1][medida])
   }
   const medios = agrupar(delRango, g => g.medio)
   const campanas = agrupar(filtrados, g => g.campana)
-  const maxMedio = medios[0]?.[1].leads ?? 0
+  const maxMedio = medios[0]?.[1][medida] ?? 0
   const principal = (medio ? medios.find(([k]) => k === medio) : undefined) ?? medios.find(([k]) => k !== 'SIN MEDIO')
   const opciones = (campo: 'medio' | 'proyecto') => [...new Set((datos?.grupos ?? []).map(g => g[campo]))].sort()
   const hayFiltros = !!(desde || hasta || medio || proyecto)
 
-  const porMes = new Map<string, number>()
-  for (const g of filtrados) if (g.mes) porMes.set(g.mes, (porMes.get(g.mes) ?? 0) + g.leads)
+  const porMes = new Map(agrupar(filtrados, g => g.mes ?? ''))
   const todosLosMeses = [...porMes.keys()].sort()
   // Sin rango elegido el gráfico muestra los últimos 12 meses con datos
   const meses = (desde || hasta ? todosLosMeses : todosLosMeses.slice(-12))
-    .map(m => ({ mes: etiquetaMes(m), Leads: porMes.get(m)! }))
-  const sinFecha = filtrados.filter(g => !g.mes).reduce((a, g) => a + g.leads, 0)
+    .map(m => ({ mes: etiquetaMes(m), Contactos: porMes.get(m)!.contactos, 'Leads nuevos': porMes.get(m)!.leads }))
+  const sinFecha = sumar(filtrados.filter(g => !g.mes))[medida]
+
+  // Columnas de las tablas por medio y por campaña, según la vista
+  const columnas: { titulo: string; valor: (v: Cifras) => string }[] = [
+    ...(verContactos ? [{ titulo: 'Contactos', valor: (v: Cifras) => fmtN(v.contactos) }] : []),
+    ...(verLeads ? [{ titulo: 'Leads nuevos', valor: (v: Cifras) => fmtN(v.leads) }] : []),
+    ...(vista === 'todos' ? [{ titulo: 'Diferencia', valor: (v: Cifras) => fmtN(v.contactos - v.leads) }] : []),
+    ...(verLeads ? [
+      { titulo: 'Cotizaron', valor: (v: Cifras) => fmtN(v.cotizaron) },
+      { titulo: '% que cotiza', valor: (v: Cifras) => pct(v.cotizaron, v.leads) },
+    ] : []),
+  ]
+  const th = 'px-4 py-3 text-left text-xs font-semibold text-[#003D7D]/60 uppercase tracking-wide whitespace-nowrap'
 
   const campo = 'h-9 rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#003D7D]/20'
 
@@ -99,7 +128,7 @@ export default function LeadsPage() {
           <div className="w-10 h-10 rounded-xl bg-[#003D7D]/10 text-[#003D7D] flex items-center justify-center"><Megaphone size={20} /></div>
           <div>
             <h1 className="text-xl font-bold text-[#003D7D]">Leads</h1>
-            <p className="text-sm text-gray-400">Prospectos registrados en Mobysuite</p>
+            <p className="text-sm text-gray-400">Contactos y prospectos de Mobysuite</p>
           </div>
         </div>
         <button onClick={cargar} disabled={loading} title="Actualizar"
@@ -118,6 +147,12 @@ export default function LeadsPage() {
       ) : (
         <>
           <div className="flex flex-wrap items-end gap-3">
+            <div className="flex h-9 rounded-xl border border-gray-200 bg-white p-0.5">
+              {VISTAS.map(v => (
+                <button key={v.id} onClick={() => setVista(v.id)}
+                  className={`px-3 rounded-[10px] text-sm ${vista === v.id ? 'bg-[#003D7D] text-white' : 'text-gray-600 hover:bg-gray-50'}`}>{v.nombre}</button>
+              ))}
+            </div>
             <label className="text-xs text-gray-500">Desde<input type="month" value={desde} onChange={e => setDesde(e.target.value)} className={`block mt-1 ${campo}`} /></label>
             <label className="text-xs text-gray-500">Hasta<input type="month" value={hasta} onChange={e => setHasta(e.target.value)} className={`block mt-1 ${campo}`} /></label>
             <label className="text-xs text-gray-500">Proyecto
@@ -143,17 +178,18 @@ export default function LeadsPage() {
             </p>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <Tile label="Leads" value={fmtN(total)} nota={hayFiltros ? 'Según los filtros' : 'Todos los registrados'} />
-            <Tile label="Llegaron a cotizar" value={fmtN(cotizaron)} nota={`${pct(cotizaron, total)} de los leads`} />
+          <div className={`grid grid-cols-1 gap-4 ${vista === 'todos' ? 'sm:grid-cols-2 lg:grid-cols-4' : vista === 'leads' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+            {verContactos && <Tile label="Contactos" value={fmtN(suma.contactos)} nota="Cada contacto, por su fecha" />}
+            {verLeads && <Tile label="Leads nuevos" value={fmtN(suma.leads)} nota="Prospectos, por fecha de registro" />}
+            {verLeads && <Tile label="Llegaron a cotizar" value={fmtN(suma.cotizaron)} nota={`${pct(suma.cotizaron, suma.leads)} de los leads nuevos`} />}
             <Tile label={medio ? 'Medio elegido' : 'Principal medio'} value={principal ? titulo(principal[0]) : '—'}
-              nota={principal ? `${fmtN(principal[1].leads)} leads · ${pct(principal[1].leads, totalRango)}` : undefined} />
+              nota={principal ? `${fmtN(principal[1][medida])} ${nombreMedida} · ${pct(principal[1][medida], sumaRango[medida])}` : undefined} />
           </div>
 
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
-            <p className="text-sm font-semibold text-gray-800 mb-3">Leads por mes de registro{!desde && !hasta ? ' (últimos 12 meses)' : ''}</p>
+            <p className="text-sm font-semibold text-gray-800 mb-3">{vista === 'contactos' ? 'Contactos por mes' : vista === 'leads' ? 'Leads nuevos por mes de registro' : 'Contactos y leads nuevos por mes'}{!desde && !hasta ? ' (últimos 12 meses)' : ''}</p>
             {meses.length === 0 ? (
-              <p className="py-12 text-center text-sm text-gray-400">No hay leads con fecha en este filtro</p>
+              <p className="py-12 text-center text-sm text-gray-400">No hay datos con fecha en este filtro</p>
             ) : (
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
@@ -162,21 +198,21 @@ export default function LeadsPage() {
                     <XAxis dataKey="mes" tick={{ fontSize: 12 }} axisLine={false} tickLine={false} />
                     <YAxis allowDecimals={false} tick={{ fontSize: 12 }} axisLine={false} tickLine={false} />
                     <Tooltip formatter={(v) => fmtN(Number(v))} cursor={{ fill: '#F3F4F6' }} />
-                    <Bar dataKey="Leads" fill={AZUL} maxBarSize={24} radius={[4, 4, 0, 0]} />
+                    {vista === 'todos' && <Legend wrapperStyle={{ fontSize: 12 }} />}
+                    {verContactos && <Bar dataKey="Contactos" fill={AZUL} maxBarSize={24} radius={[4, 4, 0, 0]} />}
+                    {verLeads && <Bar dataKey="Leads nuevos" fill={vista === 'todos' ? VERDE : AZUL} maxBarSize={24} radius={[4, 4, 0, 0]} />}
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             )}
-            {sinFecha > 0 && <p className="mt-2 text-xs text-gray-400">{fmtN(sinFecha)} leads no tienen fecha de registro y no aparecen en el gráfico.</p>}
+            {sinFecha > 0 && <p className="mt-2 text-xs text-gray-400">{fmtN(sinFecha)} {nombreMedida} no tienen fecha y no aparecen en el gráfico.</p>}
           </div>
 
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-[#003D7D]/[0.03] border-b border-gray-100">
-                  {['Medio', 'Leads', '', '% del total', 'Cotizaron', '% que cotiza'].map((h, i) => (
-                    <th key={i} className="px-4 py-3 text-left text-xs font-semibold text-[#003D7D]/60 uppercase tracking-wide whitespace-nowrap">{h}</th>
-                  ))}
+                  {['Medio', '', '% del total', ...columnas.map(c => c.titulo)].map((h, i) => <th key={i} className={th}>{h}</th>)}
                 </tr>
               </thead>
               <tbody>
@@ -184,38 +220,37 @@ export default function LeadsPage() {
                   <tr key={k} onClick={() => setMedio(medio === k ? '' : k)}
                     className={`border-b border-gray-50 cursor-pointer hover:bg-[#003D7D]/[0.03] ${medio === k ? 'bg-[#003D7D]/[0.06]' : ''}`}>
                     <td className="px-4 py-2.5 font-medium text-gray-900 whitespace-nowrap">{titulo(k)}</td>
-                    <td className="px-4 py-2.5 text-gray-800">{fmtN(v.leads)}</td>
-                    <td className="px-4 py-2.5 w-2/5 min-w-32">
-                      <div className="h-2 rounded-r" style={{ width: `${maxMedio ? (v.leads / maxMedio) * 100 : 0}%`, background: AZUL }} />
+                    <td className="px-4 py-2.5 w-1/3 min-w-32">
+                      <div className="h-2 rounded-r" style={{ width: `${maxMedio ? (v[medida] / maxMedio) * 100 : 0}%`, background: AZUL }} />
                     </td>
-                    <td className="px-4 py-2.5 text-gray-600">{pct(v.leads, totalRango)}</td>
-                    <td className="px-4 py-2.5 text-gray-800">{fmtN(v.cotizaron)}</td>
-                    <td className="px-4 py-2.5 text-gray-600">{pct(v.cotizaron, v.leads)}</td>
+                    <td className="px-4 py-2.5 text-gray-600">{pct(v[medida], sumaRango[medida])}</td>
+                    {columnas.map(c => <td key={c.titulo} className="px-4 py-2.5 text-gray-800">{c.valor(v)}</td>)}
                   </tr>
                 ))}
+                <tr className="bg-gray-50 font-semibold text-gray-900">
+                  <td className="px-4 py-2.5">Total</td>
+                  <td /><td />
+                  {columnas.map(c => <td key={c.titulo} className="px-4 py-2.5">{c.valor(sumaRango)}</td>)}
+                </tr>
               </tbody>
             </table>
           </div>
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-x-auto">
-            <p className="px-4 pt-4 pb-2 text-sm font-semibold text-gray-800">Leads por campaña</p>
+            <p className="px-4 pt-4 pb-2 text-sm font-semibold text-gray-800">Por campaña</p>
             {campanas.length === 0 ? (
-              <p className="px-4 pb-4 text-sm text-gray-400">No hay leads con campaña en este filtro</p>
+              <p className="px-4 pb-4 text-sm text-gray-400">No hay campañas en este filtro</p>
             ) : (
               <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-[#003D7D]/[0.03] border-b border-gray-100">
-                    {['Campaña', 'Leads', 'Cotizaron', '% que cotiza'].map(h => (
-                      <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-[#003D7D]/60 uppercase tracking-wide whitespace-nowrap">{h}</th>
-                    ))}
+                    {['Campaña', ...columnas.map(c => c.titulo)].map(h => <th key={h} className={th}>{h}</th>)}
                   </tr>
                 </thead>
                 <tbody>
                   {campanas.map(([k, v]) => (
                     <tr key={k} className="border-b border-gray-50">
                       <td className="px-4 py-2.5 font-medium text-gray-900">{k}</td>
-                      <td className="px-4 py-2.5 text-gray-800">{fmtN(v.leads)}</td>
-                      <td className="px-4 py-2.5 text-gray-800">{fmtN(v.cotizaron)}</td>
-                      <td className="px-4 py-2.5 text-gray-600">{pct(v.cotizaron, v.leads)}</td>
+                      {columnas.map(c => <td key={c.titulo} className="px-4 py-2.5 text-gray-800">{c.valor(v)}</td>)}
                     </tr>
                   ))}
                 </tbody>
@@ -223,8 +258,9 @@ export default function LeadsPage() {
             )}
           </div>
           <p className="text-xs text-gray-400">
-            El medio y la campaña de cada lead son los de su primer contacto que los tenga. "Cotizaron" cuenta a quienes tienen al menos una cotización.
-            Muchos leads no traen campaña, así que esa tabla no suma el total.
+            "Contactos" cuenta cada contacto en su fecha, medio y campaña, aunque la persona ya estuviera registrada. "Leads nuevos" cuenta cada prospecto una vez,
+            en su mes de registro y con el medio y la campaña de su primer contacto que los tenga. "Cotizaron" son los leads nuevos con al menos una cotización.
+            No todos traen campaña, así que esa tabla no suma el total.
           </p>
         </>
       )}
