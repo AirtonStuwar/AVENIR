@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 export const config = { runtime: 'edge' }
 
 // Leads de Mobysuite (prospectos), SOLO CIFRAS por mes, proyecto, medio y campaña:
-// leads nuevos (por fecha de registro del prospecto, y si llegó a cotizar) y contactos (llegadas, por su fecha).
+// leads nuevos (por fecha de registro del prospecto, y si llegó a cotizar) y contactos (clientes que llegaron, una vez por mes).
 // No devuelve ningún dato personal y no persiste nada. Se consulta una página por llamada.
 // La API de Mobysuite pide la búsqueda por POST; no crea ni modifica nada.
 // Uso: GET /api/mobysuite-leads?page=0
@@ -11,8 +11,6 @@ export const config = { runtime: 'edge' }
 const TAMANO = 500
 
 interface MobyContacto {
-  contactEventId?: number | string | null
-  eventId?: number | string | null
   contactType?: string | null
   origin?: string | null
   media?: string | null
@@ -112,18 +110,17 @@ export default async function handler(req: Request): Promise<Response> {
       const g = grupoDe(mesDe(p.registrationDate), proyecto, medio, campana)
       g.leads++
       if ((p.numberOfQuotes ?? 0) > 0) g.cotizaron++
-      // Contactos como el cuadro de Mobysuite: solo llegadas (con tipo y origen, no los seguimientos) y una vez por evento,
-      // porque cada evento viene repetido. La campaña puede estar solo en una de las repeticiones.
-      const eventos = new Map<string, { mes: string | null; medio: string; campana: string }>()
-      for (const c of p.contactEvents ?? []) {
+      // Contactos como el reporte de Mobysuite: cada cliente una vez por mes, con el medio de su primera llegada
+      // (con tipo y origen; los seguimientos no cuentan). La campaña puede venir solo en una repetición de esa llegada.
+      const llegadas = new Map<string | null, { medio: string; campana: string }>()
+      for (const c of contactos) {
         if (!c.contactType?.trim() || !c.origin?.trim()) continue
         const mes = mesDe(c.registrationDate)
-        const clave = `${mes}|${c.eventId ?? c.contactEventId}`
-        const previo = eventos.get(clave)
-        if (!previo) eventos.set(clave, { mes, medio: medioDe(c.media), campana: limpio(c.campaign, '') })
-        else if (!previo.campana) previo.campana = limpio(c.campaign, '')
+        const previo = llegadas.get(mes)
+        if (!previo) llegadas.set(mes, { medio: medioDe(c.media), campana: limpio(c.campaign, '') })
+        else if (!previo.campana && previo.medio === medioDe(c.media)) previo.campana = limpio(c.campaign, '')
       }
-      for (const e of eventos.values()) grupoDe(e.mes, proyecto, e.medio, e.campana).contactos++
+      for (const [mes, l] of llegadas) grupoDe(mes, proyecto, l.medio, l.campana).contactos++
     }
 
     const total = json.totalElements ?? prospectos.length
