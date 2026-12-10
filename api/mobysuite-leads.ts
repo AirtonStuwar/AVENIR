@@ -9,6 +9,8 @@ export const config = { runtime: 'edge' }
 // Uso: GET /api/mobysuite-leads?page=0
 
 const TAMANO = 500
+// Proyectos de Mobysuite que la empresa no usa: sus prospectos no se cuentan
+const PROYECTOS_EXCLUIDOS = ['MARCHA BLANCA']
 
 interface MobyContacto {
   contactType?: string | null
@@ -102,6 +104,7 @@ export default async function handler(req: Request): Promise<Response> {
     const medioDe = (texto?: string | null) => limpio(texto, 'Sin medio').toUpperCase()
 
     for (const p of prospectos) {
+      if (PROYECTOS_EXCLUIDOS.includes((p.projectName ?? '').trim().toUpperCase())) continue
       // El medio y la campaña de un lead son los de su primer contacto que los tenga
       const contactos = [...(p.contactEvents ?? [])].sort((a, b) => (fechaIso(a.registrationDate) ?? '9').localeCompare(fechaIso(b.registrationDate) ?? '9'))
       const proyecto = limpio(p.projectName, 'Sin proyecto')
