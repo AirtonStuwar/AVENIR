@@ -46,7 +46,7 @@ export default function LeadsPage() {
   const [hasta, setHasta] = useState('')
   const [medio, setMedio] = useState('')
   const [proyecto, setProyecto] = useState('')
-  const [vista, setVista] = useState<Vista>('contactos')
+  const [vista, setVista] = useState<Vista>('leads')
   const pedido = useRef(0)
 
   const cargar = useCallback(async () => {
