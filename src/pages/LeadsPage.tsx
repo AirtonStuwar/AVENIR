@@ -46,7 +46,7 @@ export default function LeadsPage() {
   const [hasta, setHasta] = useState('')
   const [medio, setMedio] = useState('')
   const [proyecto, setProyecto] = useState('')
-  const [vista, setVista] = useState<Vista>('leads')
+  const [vista, setVista] = useState<Vista>('contactos')
   const pedido = useRef(0)
 
   const cargar = useCallback(async () => {
@@ -179,7 +179,7 @@ export default function LeadsPage() {
           )}
 
           <div className={`grid grid-cols-1 gap-4 ${vista === 'todos' ? 'sm:grid-cols-2 lg:grid-cols-4' : vista === 'leads' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
-            {verContactos && <Tile label="Contactos" value={fmtN(suma.contactos)} nota="Cada contacto, por su fecha" />}
+            {verContactos && <Tile label="Contactos" value={fmtN(suma.contactos)} nota="Llegadas, por su fecha" />}
             {verLeads && <Tile label="Leads nuevos" value={fmtN(suma.leads)} nota="Prospectos, por fecha de registro" />}
             {verLeads && <Tile label="Llegaron a cotizar" value={fmtN(suma.cotizaron)} nota={`${pct(suma.cotizaron, suma.leads)} de los leads nuevos`} />}
             <Tile label={medio ? 'Medio elegido' : 'Principal medio'} value={principal ? titulo(principal[0]) : '—'}
@@ -258,7 +258,7 @@ export default function LeadsPage() {
             )}
           </div>
           <p className="text-xs text-gray-400">
-            "Contactos" cuenta cada contacto en su fecha, medio y campaña, aunque la persona ya estuviera registrada. "Leads nuevos" cuenta cada prospecto una vez,
+            "Contactos" cuenta cada llegada (formulario web, visita, sala de ventas, llamada) en su fecha, medio y campaña, aunque la persona ya estuviera registrada; no cuenta los seguimientos. "Leads nuevos" cuenta cada prospecto una vez,
             en su mes de registro y con el medio y la campaña de su primer contacto que los tenga. "Cotizaron" son los leads nuevos con al menos una cotización.
             No todos traen campaña, así que esa tabla no suma el total.
           </p>

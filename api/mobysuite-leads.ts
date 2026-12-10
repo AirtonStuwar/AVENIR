@@ -3,14 +3,22 @@ import { createClient } from '@supabase/supabase-js'
 export const config = { runtime: 'edge' }
 
 // Leads de Mobysuite (prospectos), SOLO CIFRAS por mes, proyecto, medio y campaña:
-// leads nuevos (por fecha de registro del prospecto, y si llegó a cotizar) y contactos (cada contacto por su fecha).
+// leads nuevos (por fecha de registro del prospecto, y si llegó a cotizar) y contactos (llegadas, por su fecha).
 // No devuelve ningún dato personal y no persiste nada. Se consulta una página por llamada.
 // La API de Mobysuite pide la búsqueda por POST; no crea ni modifica nada.
 // Uso: GET /api/mobysuite-leads?page=0
 
 const TAMANO = 500
 
-interface MobyContacto { media?: string | null; campaign?: string | null; registrationDate?: string | number | null }
+interface MobyContacto {
+  contactEventId?: number | string | null
+  eventId?: number | string | null
+  contactType?: string | null
+  origin?: string | null
+  media?: string | null
+  campaign?: string | null
+  registrationDate?: string | number | null
+}
 interface MobyProspecto {
   projectName?: string | null
   registrationDate?: string | number | null
@@ -104,8 +112,18 @@ export default async function handler(req: Request): Promise<Response> {
       const g = grupoDe(mesDe(p.registrationDate), proyecto, medio, campana)
       g.leads++
       if ((p.numberOfQuotes ?? 0) > 0) g.cotizaron++
-      // Cada contacto cuenta en su propio mes, medio y campaña, como el reporte de Mobysuite
-      for (const c of contactos) grupoDe(mesDe(c.registrationDate), proyecto, medioDe(c.media), limpio(c.campaign, '')).contactos++
+      // Contactos como el cuadro de Mobysuite: solo llegadas (con tipo y origen, no los seguimientos) y una vez por evento,
+      // porque cada evento viene repetido. La campaña puede estar solo en una de las repeticiones.
+      const eventos = new Map<string, { mes: string | null; medio: string; campana: string }>()
+      for (const c of p.contactEvents ?? []) {
+        if (!c.contactType?.trim() || !c.origin?.trim()) continue
+        const mes = mesDe(c.registrationDate)
+        const clave = `${mes}|${c.eventId ?? c.contactEventId}`
+        const previo = eventos.get(clave)
+        if (!previo) eventos.set(clave, { mes, medio: medioDe(c.media), campana: limpio(c.campaign, '') })
+        else if (!previo.campana) previo.campana = limpio(c.campaign, '')
+      }
+      for (const e of eventos.values()) grupoDe(e.mes, proyecto, e.medio, e.campana).contactos++
     }
 
     const total = json.totalElements ?? prospectos.length

@@ -1,6 +1,6 @@
 import { authFetch } from '../../../api/authFetch'
 
-/** Cifras (sin datos personales) por mes, proyecto, medio y campaña. `leads`/`cotizaron` van por mes de registro; `contactos` por fecha de cada contacto. */
+/** Cifras (sin datos personales) por mes, proyecto, medio y campaña. `leads`/`cotizaron` van por mes de registro; `contactos` (llegadas, sin seguimientos) por la fecha de cada una. */
 export interface GrupoLeads { mes: string | null; proyecto: string; medio: string; campana: string; leads: number; cotizaron: number; contactos: number }
 interface PaginaLeads { total: number; paginas: number; revisados: number; grupos: GrupoLeads[] }
 
