@@ -8,10 +8,6 @@ export const config = { runtime: 'edge' }
 type Contacto = Record<string, unknown> & { media?: string | null; registrationDate?: string | number | null }
 interface Prospecto { registrationDate?: string | number | null; contactEvents?: Contacto[] | null }
 
-// Solo campos de clasificación; nunca los que puedan identificar a una persona
-const CLASIFICA = /type|tipo|origin|origen|source|fuente|status|estado|categ|action|accion|channel|canal|media|event|direction|automatic|manual/i
-const PERSONAL = /user|usuario|name|nombre|seller|vendedor|execut|ejecutiv|customer|client|prospect|comment|coment|note|nota|observ|message|mensaje|phone|telef|mail|correo|rut|dni|document|address|direcc|campaign|description|descrip/i
-
 // Nunca devolver texto que pueda ser un dato personal
 function limpio(texto: string | null | undefined, vacio: string): string {
   const t = (texto ?? '').trim()
@@ -73,36 +69,39 @@ export default async function handler(req: Request): Promise<Response> {
     if (!res.ok) return Response.json({ error: `Mobysuite respondió ${res.status}` }, { status: 502 })
     const json = await res.json() as { content?: Prospecto[]; totalPages?: number }
 
-    const campos = new Set<string>()
-    const valores: Record<string, number> = {}
-    const combos: Record<string, number> = {}
-    const unicos: Record<string, number> = {}
-    const unicosMedio: Record<string, number> = {}
-    for (const p of json.content ?? []) {
-      const todos = [...(p.contactEvents ?? [])].sort((a, b) => (fechaIso(a.registrationDate) ?? '9').localeCompare(fechaIso(b.registrationDate) ?? '9'))
-      const delMes = todos.filter(c => fechaIso(c.registrationDate)?.startsWith(mes))
-      if (!delMes.length) continue
-      sumar(unicos, 'prospectos')
-      sumar(unicos, fechaIso(p.registrationDate)?.startsWith(mes) ? 'registradosEnElMes' : 'registradosAntes')
-      const medioDe = (c: Contacto) => limpio(c.media, 'Sin medio').toUpperCase()
-      sumar(unicosMedio, 'primeroDelMes|' + medioDe(delMes[0]))
-      sumar(unicosMedio, 'ultimoDelMes|' + medioDe(delMes[delMes.length - 1]))
-      for (const m of new Set(delMes.map(medioDe))) sumar(unicosMedio, 'parMedio|' + m)
+    // Cuenta por tipo de contacto y por medio con distintas reglas para descartar repetidos
+    const v: Record<string, number> = {}
+    for (const [i, p] of (json.content ?? []).entries()) {
+      const delMes = (p.contactEvents ?? []).filter(c => fechaIso(c.registrationDate)?.startsWith(mes))
+      const vistos = new Set<string>()
       for (const c of delMes) {
-        const partes: string[] = []
-        for (const [k, v] of Object.entries(c)) {
-          campos.add(k)
-          if (!CLASIFICA.test(k) || PERSONAL.test(k) || /date|fecha|media|^id$|Id$/.test(k)) continue
-          const o = v as { name?: string; nombre?: string } | null
-          const texto = typeof v === 'string' ? v : typeof v === 'boolean' ? String(v) : typeof v === 'object' && o ? o.name ?? o.nombre : undefined
-          const t = limpio(texto, '-')
-          partes.push(`${k}=${t}`)
-          sumar(valores, `${k}=${t}`)
+        const tipo = limpio(c.contactType as string | undefined, '')
+        if (!tipo) continue
+        const medio = limpio(c.media, 'Sin medio').toUpperCase()
+        const fecha = fechaIso(c.registrationDate) ?? ''
+        const origen = limpio(c.origin as string | undefined, '')
+        const reglas: Record<string, string | null> = {
+          todos: null,
+          porContactEventId: `${c.contactEventId}`,
+          porEventId: `${i}|${c.eventId}`,
+          porFechaHora: `${i}|${fecha}|${tipo}`,
+          porDia: `${i}|${fecha.slice(0, 10)}|${tipo}|${medio}`,
         }
-        sumar(combos, partes.sort().join(' ; '))
+        for (const [regla, clave] of Object.entries(reglas)) {
+          for (const filtro of origen ? ['conTipo', 'conOrigen'] : ['conTipo']) {
+            const r = `${filtro}.${regla}`
+            if (clave !== null) {
+              if (vistos.has(`${r}#${clave}`)) continue
+              vistos.add(`${r}#${clave}`)
+            }
+            sumar(v, `${r}|tipo|${tipo}`)
+            sumar(v, `${r}|medio|${medio}`)
+            sumar(v, `${r}|total`)
+          }
+        }
       }
     }
-    return Response.json({ paginas: json.totalPages ?? 0, campos: [...campos], valores, combos, unicos, unicosMedio })
+    return Response.json({ paginas: json.totalPages ?? 0, v })
   } catch (err) {
     return Response.json({ error: err instanceof Error ? err.message : 'Error desconocido' }, { status: 500 })
   }
