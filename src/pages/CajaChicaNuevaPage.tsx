@@ -9,6 +9,9 @@ import { getPartidasByProyecto } from '../features/proyecto/services/proyectoSer
 import type { ProyectoPartida } from '../features/proyecto/types/proyecto'
 import { BANCOS, labelNumeroCuenta, maxLengthNumeroCuenta, placeholderNumeroCuenta, esCuentaRecaudadora } from '../features/solicitud/constants/bancos'
 
+import { useCuentaGuardada } from '../features/usuario/hooks/useCuentaGuardada'
+import MisCuentas from '../features/usuario/components/MisCuentas'
+
 const INPUT = 'w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#003D7D]/20 focus:border-[#003D7D]/50 focus:bg-white transition-all'
 const LABEL = 'block text-xs font-semibold text-gray-500 mb-1.5 uppercase tracking-wide'
 
@@ -32,7 +35,6 @@ export default function CajaChicaNuevaPage() {
   const [periodoHasta, setPeriodoHasta] = useState(localToday())
   const [banco, setBanco] = useState(BANCOS[0])
   const [cuentaBbva, setCuentaBbva] = useState('')
-  const [cuentaAutocompletada, setCuentaAutocompletada] = useState(false)
   const [montoAsignado, setMontoAsignado] = useState(0)
   const [saldoAnterior, setSaldoAnterior] = useState(0)
   const [transferencia, setTransferencia] = useState(0)
@@ -48,19 +50,11 @@ export default function CajaChicaNuevaPage() {
       })
   }, [])
 
-  // Autocompleta banco/cuenta con lo usado en la última caja chica de este mismo responsable (sigue siendo editable)
-  useEffect(() => {
-    if (!user?.id) return
-    getUltimaCuentaBancariaUsuario(user.id)
-      .then(cuenta => {
-        if (cuenta) {
-          setBanco(cuenta.banco)
-          setCuentaBbva(cuenta.cuenta_bbva)
-          setCuentaAutocompletada(true)
-        }
-      })
-      .catch(() => {})
-  }, [user?.id])
+  const misCuentas = useCuentaGuardada({
+    userId: user?.id, moneda: 'PEN', activo: true,
+    banco, numero: cuentaBbva, setBanco, setNumero: setCuentaBbva,
+    getUltima: id => getUltimaCuentaBancariaUsuario(id).then(c => c && { banco: c.banco, numero: c.cuenta_bbva }),
+  })
 
   useEffect(() => {
     setPartidaId(null)
@@ -183,12 +177,14 @@ export default function CajaChicaNuevaPage() {
             </div>
           </div>
 
+          <MisCuentas cuentas={misCuentas.cuentas} seleccionada={misCuentas.seleccionada} elegir={misCuentas.elegir} />
+
           {/* Cuenta bancaria */}
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className={LABEL}>Banco</label>
               <select className={INPUT} value={banco}
-                onChange={e => { setBanco(e.target.value); setCuentaBbva(''); setCuentaAutocompletada(false) }}>
+                onChange={e => { setBanco(e.target.value); setCuentaBbva(''); misCuentas.manual() }}>
                 {BANCOS.map(b => <option key={b} value={b}>{b}</option>)}
               </select>
             </div>
@@ -199,9 +195,9 @@ export default function CajaChicaNuevaPage() {
                 value={cuentaBbva}
                 onChange={e => {
                   setCuentaBbva(esCuentaRecaudadora(banco) ? e.target.value : e.target.value.replace(/\D/g, ''))
-                  setCuentaAutocompletada(false)
+                  misCuentas.manual()
                 }} />
-              {cuentaAutocompletada && (
+              {misCuentas.origen === 'ultima' && (
                 <p className="text-xs text-gray-400 mt-1">Autocompletado de tu última caja chica — puedes cambiarlo</p>
               )}
             </div>

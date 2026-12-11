@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect, useCallback } from 'react'
 import {
   X, Trash2, PenLine, Upload, CheckCircle, UserCircle,
-  AlertCircle, Lock, User,
+  AlertCircle, Lock, User, CreditCard,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useAuthStore } from '../../store/authStore'
@@ -12,8 +12,10 @@ import {
   updateUsuarioPerfil,
   changePassword,
 } from '../../features/usuario/services/usuarioService'
+import CuentasUsuarioEditor from '../../features/usuario/components/CuentasUsuarioEditor'
+import { ROLES } from '../../features/solicitud/types/solicitud'
 
-type Tab     = 'datos' | 'firma' | 'password'
+type Tab     = 'datos' | 'firma' | 'password' | 'cuentas'
 type FirmaTab = 'dibujar' | 'subir'
 
 interface Props {
@@ -22,7 +24,8 @@ interface Props {
 }
 
 export default function UserProfileModal({ open, onClose }: Props) {
-  const { user, usuarioProfile, refreshProfile } = useAuthStore()
+  const { user, userRole, usuarioProfile, refreshProfile } = useAuthStore()
+  const veCuentas = userRole === ROLES.USUARIO || userRole === ROLES.ADMIN
 
   // ── Tabs ──────────────────────────────────────────────────────
   const [tab, setTab] = useState<Tab>('datos')
@@ -250,6 +253,7 @@ export default function UserProfileModal({ open, onClose }: Props) {
     { key: 'datos',    label: 'Datos',       icon: <User size={13} /> },
     { key: 'firma',    label: 'Firma',        icon: <PenLine size={13} /> },
     { key: 'password', label: 'Contraseña',   icon: <Lock size={13} /> },
+    ...(veCuentas ? [{ key: 'cuentas' as const, label: 'Cuentas bancarias', icon: <CreditCard size={13} /> }] : []),
   ]
 
   const INPUT = 'w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#003D7D]/20 focus:border-[#003D7D]/50 focus:bg-white transition-all'
@@ -283,7 +287,7 @@ export default function UserProfileModal({ open, onClose }: Props) {
             <button
               key={t.key}
               onClick={() => setTab(t.key)}
-              className={`flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold rounded-t-xl border-b-2 transition-all
+              className={`flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold whitespace-nowrap rounded-t-xl border-b-2 transition-all
                 ${tab === t.key
                   ? 'border-[#003D7D] text-[#003D7D] bg-[#003D7D]/5'
                   : 'border-transparent text-gray-400 hover:text-gray-600 hover:bg-gray-50'}`}
@@ -450,6 +454,9 @@ export default function UserProfileModal({ open, onClose }: Props) {
               </div>
             </div>
           )}
+
+          {/* ────────── TAB: CUENTAS ────────── */}
+          {tab === 'cuentas' && veCuentas && user?.id && <CuentasUsuarioEditor usuarioId={user.id} />}
 
           {/* ────────── TAB: CONTRASEÑA ────────── */}
           {tab === 'password' && (

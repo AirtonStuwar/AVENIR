@@ -670,6 +670,16 @@ No se replica la máquina de estados fina completa en SQL (ej. "solo el EVALUADO
 
 ---
 
+## Cuentas bancarias del usuario (2026-12)
+
+Tabla `usuario_cuenta_bancaria` (`docs/usuario_cuenta_bancaria.sql`, ya aplicado): cuentas personales por usuario y moneda, con **una principal por moneda** (triggers: la primera queda principal; al borrar la principal pasa a la más antigua). RLS: cada quien las suyas, ADMIN todas. Sin "Cuenta Recaudadora".
+- **Quién:** solo **USUARIO y ADMIN** ven la pestaña "Cuentas bancarias" en Mi perfil; el ADMIN además las gestiona en Usuarios → Editar (`CuentasUsuarioEditor`).
+- **Formularios Nueva (A Rendir, Reembolso, Caja Chica):** botones "Mis cuentas" de la moneda (Caja Chica solo soles) y la principal queda elegida (hook `useCuentaGuardada` + `MisCuentas`); no pisa lo escrito a mano. Quien no tiene ninguna registrada conserva el autocompletado de "la última usada" (reemplaza lo que dicen las secciones de abajo). En A Rendir solo si el beneficiario es uno mismo.
+- **Carga inicial:** la última cuenta usada por cada Usuario/Admin y moneda.
+- **No cubre:** "Editar datos" de A Rendir, ni guardar desde el formulario una cuenta escrita a mano.
+
+---
+
 ## Estado de Pago
 
 Funcionalidad que permite a **Contabilidad (VISUALIZADOR)** marcar un registro como pagado, seleccionando la cuenta bancaria desde la que se realizó el desembolso.

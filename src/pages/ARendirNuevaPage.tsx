@@ -21,6 +21,8 @@ import {
   recalcTotal,
   updateARendir,
 } from '../features/arendir/services/arendirService'
+import { useCuentaGuardada } from '../features/usuario/hooks/useCuentaGuardada'
+import MisCuentas from '../features/usuario/components/MisCuentas'
 import { getUltimaCuentaBancariaPersonal } from '../features/solicitud/services/cuentaBancariaService'
 import { buscarRuc } from '../features/solicitud/services/rucService'
 import { getCuentasByProveedor } from '../features/proveedor/services/proveedorCuentaService'
@@ -98,7 +100,6 @@ export default function ARendirNuevaPage() {
   const [fechaRendicion, setFechaRendicion] = useState(localToday())
   const [banco, setBanco] = useState('')
   const [numeroCuenta, setNumeroCuenta] = useState('')
-  const [cuentaAutocompletada, setCuentaAutocompletada] = useState(false)
   const [sustentoFile, setSustentoFile] = useState<File | null>(null)
 
   // Step 2 — cada fila se guarda de inmediato en la BD al crearla (ver addRow),
@@ -117,21 +118,13 @@ export default function ARendirNuevaPage() {
       .catch(() => toast.error('No se pudieron cargar los proyectos'))
   }, [])
 
-  // Autocompleta banco/cuenta con la última usada en A Rendir o Reembolso de este mismo usuario —
-  // solo si la solicitud sigue siendo a nombre de sí mismo (no se creó a nombre de otra persona)
-  useEffect(() => {
-    if (!user?.id) return
-    getUltimaCuentaBancariaPersonal(user.id)
-      .then(cuenta => {
-        if (cuenta && beneficiarioNombre === (usuarioProfile?.nombre_completo ?? '')) {
-          setBanco(cuenta.banco)
-          setNumeroCuenta(cuenta.numero_cuenta)
-          setCuentaAutocompletada(true)
-        }
-      })
-      .catch(() => {})
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id])
+  // Cuentas propias: solo si la solicitud sigue siendo a nombre de uno mismo
+  const misCuentas = useCuentaGuardada({
+    userId: user?.id, moneda,
+    activo: tipoDoc === 'DNI' && beneficiarioNombre === (usuarioProfile?.nombre_completo ?? ''),
+    banco, numero: numeroCuenta, setBanco, setNumero: setNumeroCuenta,
+    getUltima: id => getUltimaCuentaBancariaPersonal(id).then(c => c && { banco: c.banco, numero: c.numero_cuenta }),
+  })
 
   // Cambiar entre DNI y RUC limpia el número — un DNI nunca es un RUC válido
   function cambiarTipoDoc(t: TipoDocBeneficiario) {
@@ -161,7 +154,7 @@ export default function ARendirNuevaPage() {
         setBeneficiarioNombre(sunat.razon_social)
         setRucAutoFilled(true)
         setCuentasProveedor(cuentas)
-        setCuentaAutocompletada(false)
+        misCuentas.manual()
         if (cuentas.length === 1) {
           setBanco(cuentas[0].banco)
           setNumeroCuenta(cuentas[0].numero_cuenta)
@@ -421,11 +414,7 @@ export default function ARendirNuevaPage() {
                   const nuevo = e.target.value
                   setBeneficiarioNombre(nuevo)
                   // Si se cambia a otra persona, la cuenta autocompletada (la del usuario que crea) ya no aplica
-                  if (cuentaAutocompletada && nuevo !== (usuarioProfile?.nombre_completo ?? '')) {
-                    setBanco('')
-                    setNumeroCuenta('')
-                    setCuentaAutocompletada(false)
-                  }
+                  if (nuevo !== (usuarioProfile?.nombre_completo ?? '')) misCuentas.soltar()
                 }}
                 placeholder="Nombre del beneficiario"
                 className="w-full h-10 px-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#003D7D]/30 focus:border-[#003D7D]"
@@ -602,7 +591,7 @@ export default function ARendirNuevaPage() {
                       onClick={() => {
                         setBanco(c.banco)
                         setNumeroCuenta(c.numero_cuenta)
-                        setCuentaAutocompletada(false)
+                        misCuentas.manual()
                       }}
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition-all ${
                         banco === c.banco && numeroCuenta === c.numero_cuenta
@@ -621,12 +610,18 @@ export default function ARendirNuevaPage() {
               </div>
             )}
 
+            {misCuentas.cuentas.length > 0 && (
+              <div className="md:col-span-2">
+                <MisCuentas cuentas={misCuentas.cuentas} seleccionada={misCuentas.seleccionada} elegir={misCuentas.elegir} />
+              </div>
+            )}
+
             {/* Banco */}
             <div className="space-y-1">
               <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Banco</label>
               <select
                 value={banco}
-                onChange={e => { setBanco(e.target.value); setNumeroCuenta(''); setCuentaAutocompletada(false) }}
+                onChange={e => { setBanco(e.target.value); setNumeroCuenta(''); misCuentas.manual() }}
                 className="w-full h-10 px-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#003D7D]/30 focus:border-[#003D7D] bg-white"
               >
                 <option value="">— Seleccionar banco —</option>
@@ -644,17 +639,17 @@ export default function ARendirNuevaPage() {
                 value={numeroCuenta}
                 onChange={e => {
                   setNumeroCuenta(esCuentaRecaudadora(banco) ? e.target.value : e.target.value.replace(/\D/g, ''))
-                  setCuentaAutocompletada(false)
+                  misCuentas.manual()
                 }}
                 maxLength={banco ? maxLengthNumeroCuenta(banco) : 20}
                 placeholder={banco ? placeholderNumeroCuenta(banco) : '—'}
                 disabled={!banco}
                 className="w-full h-10 px-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#003D7D]/30 focus:border-[#003D7D] disabled:bg-gray-50 disabled:text-gray-400"
               />
-              {cuentaAutocompletada && (
+              {misCuentas.origen === 'ultima' && (
                 <p className="text-xs text-gray-400">Autocompletado de tu última solicitud — puedes cambiarlo</p>
               )}
-              {!cuentaAutocompletada && cuentasProveedor.length === 1 && (
+              {!misCuentas.origen && cuentasProveedor.length === 1 && (
                 <p className="text-xs text-gray-400">Cuenta registrada de este RUC — puedes cambiarla</p>
               )}
             </div>

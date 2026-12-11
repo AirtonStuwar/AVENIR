@@ -7,6 +7,7 @@ import {
   getAreas, getAreasUsuarios, asignarAreaUsuario, reenviarInvitacion,
   type UsuarioConRol, type EstadoUsuario,
 } from '../features/usuario/services/usuarioService'
+import CuentasUsuarioEditor from '../features/usuario/components/CuentasUsuarioEditor'
 import { ROLES } from '../features/solicitud/types/solicitud'
 import { useAuthStore } from '../store/authStore'
 
@@ -346,7 +347,7 @@ export default function UsuariosPage() {
       {/* Modal editar usuario */}
       {editUser && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[92vh] overflow-y-auto p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-gray-900">Editar usuario</h2>
               <button onClick={() => setEditUser(null)} className="text-gray-400 hover:text-gray-600">
@@ -394,6 +395,14 @@ export default function UsuariosPage() {
                 Guardar
               </button>
             </div>
+
+            {(editUser.rol === ROLES.USUARIO || editUser.rol === ROLES.ADMIN) && (
+              <div className="border-t border-gray-100 pt-4">
+                <h3 className="text-sm font-semibold text-gray-900">Cuentas bancarias</h3>
+                <p className="text-xs text-gray-400 mb-3">Se guardan al instante, sin pulsar "Guardar".</p>
+                <CuentasUsuarioEditor key={editUser.id} usuarioId={editUser.id} />
+              </div>
+            )}
           </div>
         </div>
       )}
