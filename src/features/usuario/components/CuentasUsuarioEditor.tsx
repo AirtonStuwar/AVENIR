@@ -3,8 +3,9 @@ import { Loader2, Plus, Star, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { BANCOS, esCuentaRecaudadora, labelNumeroCuenta, maxLengthNumeroCuenta, placeholderNumeroCuenta } from '../../solicitud/constants/bancos'
 import {
-  addCuentaUsuario, deleteCuentaUsuario, getCuentasUsuario, marcarCuentaPrincipal,
-  type CuentaUsuario,
+  addCuentaUsuario, asignarCuentaAFondo, deleteCuentaUsuario, getCuentasUsuario, getFondosCajaChica,
+  idsDeFondo, marcarCuentaPrincipal, valorFondo,
+  type CuentaUsuario, type FondoCajaChica,
 } from '../services/usuarioCuentaService'
 
 const INPUT = 'w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#003D7D]/20 focus:border-[#003D7D]/50 focus:bg-white transition-all disabled:text-gray-400'
@@ -17,6 +18,10 @@ export default function CuentasUsuarioEditor({ usuarioId }: { usuarioId: string 
   const [banco, setBanco] = useState('')
   const [numero, setNumero] = useState('')
   const [moneda, setMoneda] = useState<'PEN' | 'USD'>('PEN')
+  const [fondo, setFondo] = useState('')
+  const [fondos, setFondos] = useState<FondoCajaChica[]>([])
+
+  useEffect(() => { getFondosCajaChica().then(setFondos).catch(() => {}) }, [])
 
   const cargar = useCallback(() =>
     getCuentasUsuario(usuarioId)
@@ -47,10 +52,13 @@ export default function CuentasUsuarioEditor({ usuarioId }: { usuarioId: string 
     if (!banco) { toast.error('Selecciona el banco'); return }
     if (numero.length !== largo) { toast.error(`El número debe tener ${largo} dígitos (tiene ${numero.length})`); return }
     const ok = await ejecutar(
-      () => addCuentaUsuario({ usuario_id: usuarioId, banco, numero_cuenta: numero, moneda, principal: false }),
+      () => addCuentaUsuario({
+        usuario_id: usuarioId, banco, numero_cuenta: numero, moneda, principal: false,
+        ...idsDeFondo(moneda === 'PEN' ? fondo : ''),
+      }),
       'Cuenta agregada',
     )
-    if (ok) { setBanco(''); setNumero('') }
+    if (ok) { setBanco(''); setNumero(''); setFondo('') }
   }
 
   return (
@@ -69,6 +77,17 @@ export default function CuentasUsuarioEditor({ usuarioId }: { usuarioId: string 
                   {c.principal && <span className="ml-2 text-[10px] font-semibold text-amber-600">PRINCIPAL</span>}
                 </p>
                 <p className="text-xs text-gray-500 break-all">{c.numero_cuenta}</p>
+                {c.moneda === 'PEN' && (
+                  <label className="mt-1 flex items-center gap-1.5 text-[11px] text-gray-400">
+                    Caja chica de
+                    <select value={valorFondo(c.proyecto_id, c.proyecto_partida_id)} disabled={saving}
+                      onChange={e => ejecutar(() => asignarCuentaAFondo(c.id, e.target.value), 'Cuenta actualizada')}
+                      className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-1.5 py-1 text-[11px] text-gray-700 disabled:opacity-50">
+                      <option value="">— Ninguna —</option>
+                      {fondos.map(f => <option key={f.valor} value={f.valor}>{f.nombre}</option>)}
+                    </select>
+                  </label>
+                )}
               </div>
               {!c.principal && (
                 <button type="button" title="Marcar como principal" disabled={saving}
@@ -111,6 +130,15 @@ export default function CuentasUsuarioEditor({ usuarioId }: { usuarioId: string 
             placeholder={banco ? placeholderNumeroCuenta(banco) : 'Elige primero el banco'}
             onChange={e => setNumero(e.target.value.replace(/\D/g, ''))} />
         </div>
+        {moneda === 'PEN' && (
+          <div>
+            <label className={LABEL}>Caja chica de (opcional)</label>
+            <select className={INPUT} value={fondo} onChange={e => setFondo(e.target.value)}>
+              <option value="">— Ninguna —</option>
+              {fondos.map(f => <option key={f.valor} value={f.valor}>{f.nombre}</option>)}
+            </select>
+          </div>
+        )}
         <button type="button" onClick={agregar} disabled={saving || !banco || !numero}
           className="w-full h-9 rounded-xl bg-[#003D7D] text-white text-sm font-medium flex items-center justify-center gap-2 hover:bg-[#002D5C] disabled:opacity-40">
           {saving ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Agregar cuenta

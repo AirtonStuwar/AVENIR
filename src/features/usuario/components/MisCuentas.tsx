@@ -1,4 +1,4 @@
-import type { CuentaUsuario } from '../services/usuarioCuentaService'
+import { nombreFondo, type CuentaUsuario } from '../services/usuarioCuentaService'
 
 interface Props {
   cuentas: CuentaUsuario[]
@@ -26,7 +26,9 @@ export default function MisCuentas({ cuentas, seleccionada, elegir }: Props) {
           >
             <span>{c.banco}</span>
             <span className="opacity-70">···{c.numero_cuenta.slice(-4)}</span>
-            {c.principal && <span className="opacity-70">· principal</span>}
+            {c.proyecto_id
+              ? <span className="opacity-70">· {nombreFondo(c)}</span>
+              : c.principal && <span className="opacity-70">· principal</span>}
           </button>
         ))}
       </div>

@@ -6,6 +6,8 @@ export type OrigenCuenta = 'guardada' | 'ultima' | null
 interface Opciones {
   userId: string | undefined
   moneda: 'PEN' | 'USD'
+  /** Caja chica: empresa y centro elegidos; si hay una cuenta asignada a ellos, tiene prioridad */
+  fondo?: { proyectoId: number | null; partidaId: number | null }
   /** false cuando la solicitud no es a nombre propio: no se ofrecen ni se rellenan cuentas */
   activo: boolean
   banco: string
@@ -20,7 +22,7 @@ interface Opciones {
  * Cuentas guardadas del usuario para los formularios "Nueva": deja elegida la principal
  * de la moneda, sin pisar lo que se haya escrito a mano.
  */
-export function useCuentaGuardada({ userId, moneda, activo, banco, numero, setBanco, setNumero, getUltima }: Opciones) {
+export function useCuentaGuardada({ userId, moneda, fondo, activo, banco, numero, setBanco, setNumero, getUltima }: Opciones) {
   const [datos, setDatos] = useState<{ cuentas: CuentaUsuario[]; ultima: { banco: string; numero: string } | null } | null>(null)
   const [origen, setOrigen] = useState<OrigenCuenta>(null)
   const actual = useRef({ numero, origen })
@@ -38,11 +40,15 @@ export function useCuentaGuardada({ userId, moneda, activo, banco, numero, setBa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId])
 
+  const asignada = fondo?.proyectoId
+    ? datos?.cuentas.find(c => c.moneda === moneda && c.proyecto_id === fondo.proyectoId && c.proyecto_partida_id === fondo.partidaId)
+    : undefined
+
   useEffect(() => {
     if (!datos || !activo) return
     const { numero: num, origen: org } = actual.current
-    if (!org && num) return // escrito a mano
-    const principal = datos.cuentas.find(c => c.moneda === moneda && c.principal)
+    if (!asignada && !org && num) return // escrito a mano
+    const principal = asignada ?? datos.cuentas.find(c => c.moneda === moneda && c.principal)
     if (principal) {
       setBanco(principal.banco); setNumero(principal.numero_cuenta); setOrigen('guardada')
     } else if (datos.cuentas.length === 0 && datos.ultima) {
@@ -51,11 +57,13 @@ export function useCuentaGuardada({ userId, moneda, activo, banco, numero, setBa
       setBanco(''); setNumero(''); setOrigen(null)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [datos, moneda, activo])
+  }, [datos, moneda, activo, fondo?.proyectoId, fondo?.partidaId])
 
   return {
     cuentas: activo ? (datos?.cuentas ?? []).filter(c => c.moneda === moneda) : [],
     origen,
+    /** La empresa elegida no tiene ninguna cuenta asignada, aunque el usuario sí asigna cuentas a otras */
+    sinAsignar: !!fondo?.proyectoId && !asignada && !!datos?.cuentas.some(c => c.proyecto_id),
     elegir: (c: CuentaUsuario) => { setBanco(c.banco); setNumero(c.numero_cuenta); setOrigen('guardada') },
     /** Llamar cuando el usuario edita banco o número a mano */
     manual: () => setOrigen(null),

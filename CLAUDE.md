@@ -676,6 +676,7 @@ Tabla `usuario_cuenta_bancaria` (`docs/usuario_cuenta_bancaria.sql`, ya aplicado
 - **Quién:** solo **USUARIO y ADMIN** ven la pestaña "Cuentas bancarias" en Mi perfil; el ADMIN además las gestiona en Usuarios → Editar (`CuentasUsuarioEditor`).
 - **Formularios Nueva (A Rendir, Reembolso, Caja Chica):** botones "Mis cuentas" de la moneda (Caja Chica solo soles) y la principal queda elegida (hook `useCuentaGuardada` + `MisCuentas`); no pisa lo escrito a mano. Quien no tiene ninguna registrada conserva el autocompletado de "la última usada" (reemplaza lo que dicen las secciones de abajo). En A Rendir solo si el beneficiario es uno mismo.
 - **Carga inicial:** la última cuenta usada por cada Usuario/Admin y moneda.
+- **Cuenta por empresa (solo Caja Chica):** columnas `proyecto_id` / `proyecto_partida_id` (solo soles, una cuenta por fondo y usuario). Campo "Caja chica de" en el editor; en Nueva Caja Chica, al elegir empresa/centro se usa la cuenta asignada, si no la principal (con aviso ámbar). Se cargaron las relaciones del historial. A Rendir y Reembolso usan la principal.
 - **No cubre:** "Editar datos" de A Rendir, ni guardar desde el formulario una cuenta escrita a mano.
 
 ---

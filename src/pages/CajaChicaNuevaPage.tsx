@@ -52,6 +52,7 @@ export default function CajaChicaNuevaPage() {
 
   const misCuentas = useCuentaGuardada({
     userId: user?.id, moneda: 'PEN', activo: true,
+    fondo: { proyectoId, partidaId },
     banco, numero: cuentaBbva, setBanco, setNumero: setCuentaBbva,
     getUltima: id => getUltimaCuentaBancariaUsuario(id).then(c => c && { banco: c.banco, numero: c.cuenta_bbva }),
   })
@@ -178,6 +179,9 @@ export default function CajaChicaNuevaPage() {
           </div>
 
           <MisCuentas cuentas={misCuentas.cuentas} seleccionada={misCuentas.seleccionada} elegir={misCuentas.elegir} />
+          {misCuentas.sinAsignar && (
+            <p className="text-xs text-amber-600">No tienes una cuenta asignada a la caja chica de esta empresa. Revisa el banco y el número antes de guardar.</p>
+          )}
 
           {/* Cuenta bancaria */}
           <div className="grid grid-cols-2 gap-4">

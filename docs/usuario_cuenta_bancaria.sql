@@ -72,3 +72,11 @@ select distinct on (o.uid, o.moneda) o.uid, o.banco, o.num, o.moneda, true
  where o.banco <> '' and o.banco <> 'Cuenta Recaudadora' and o.num ~ '^[0-9]{10,20}$'
    and exists (select 1 from public.usuario_rol r where r.usuario = o.uid and r.rol in (1,11))
  order by o.uid, o.moneda, o.f desc;
+
+-- Cuenta por empresa para Caja Chica (migración usuario_cuenta_empresa_caja_chica, ya aplicada)
+alter table public.usuario_cuenta_bancaria
+  add column proyecto_id bigint references public.proyecto(id) on delete set null,
+  add column proyecto_partida_id bigint references public.proyecto_partida(id) on delete set null,
+  add constraint usuario_cuenta_empresa_solo_soles check (proyecto_id is null or moneda = 'PEN');
+create unique index usuario_cuenta_empresa_uidx on public.usuario_cuenta_bancaria
+  (usuario_id, proyecto_id, coalesce(proyecto_partida_id, 0)) where proyecto_id is not null;
