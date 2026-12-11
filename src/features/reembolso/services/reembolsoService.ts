@@ -65,6 +65,8 @@ export async function getReembolsoById(id: number): Promise<SolicitudReembolso> 
     .from('solicitud_reembolso')
     .select(`${SEL}, detalles:solicitud_reembolso_detalle(*)`)
     .eq('id', id)
+    // Orden de registro: sin esto, un gasto editado se va al final de la lista
+    .order('id', { ascending: true, referencedTable: 'detalles' })
     .single()
   if (error) throw error
   const [enriched] = await enrichReembolso([data as SolicitudReembolso])

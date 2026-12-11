@@ -430,6 +430,8 @@ El EVALUADOR aquí **no asigna plan contable** en ninguna de sus dos acciones (n
 
 **Orden estable de gastos:** `getCajaChicaById` ordena los `detalles` embebidos por `id` ascendente (`.order('id', { ascending: true, foreignTable: 'caja_chica_detalle' })`) — antes no tenía orden explícito, así que la lista podía mostrarse en distinto orden cada vez que se recargaba (por ejemplo al editar un gasto), dando la sensación de que los ítems "se movían". Ordenar por `id` (que nunca cambia) garantiza que cada gasto se quede siempre en la misma posición, sin importar qué campo se edite.
 
+**Orden fijo de los gastos en A Rendir y Reembolso (2026-12):** `getARendirById()` y `getReembolsoById()` ordenan las líneas por `id` ascendente (orden de registro), igual que Caja Chica; al editar un gasto no se mueve de sitio. Si se agrega otra consulta de líneas, ordenarla igual.
+
 **Edición de gastos desde el detalle:** `ARendirDetallePage` permite agregar, editar y eliminar líneas de `solicitud_arendir_detalle` directamente (no solo durante el wizard). El total se recalcula automáticamente via trigger `trg_recalc_arendir_total`.
 
 **ARendirPDF** (`@react-pdf/renderer`, formato landscape A4): header con título y logo, grilla de datos generales (código, beneficiario, DNI, cargo, proyecto, importe a rendir, fecha rendición — **sin banco ni número de cuenta**), tabla de líneas de gasto, fila de balance (amarillo), fila de total rendido (azul), sección de dos firmas (beneficiario + aprobador).

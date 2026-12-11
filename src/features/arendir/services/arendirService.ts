@@ -67,6 +67,8 @@ export async function getARendirById(id: number): Promise<SolicitudARendir> {
     .from('solicitud_arendir')
     .select(`${SEL}, detalles:solicitud_arendir_detalle(*)`)
     .eq('id', id)
+    // Orden de registro: sin esto, un gasto editado se va al final de la lista
+    .order('id', { ascending: true, referencedTable: 'detalles' })
     .single()
   if (error) throw error
   const [enriched] = await enrichARendir([data as SolicitudARendir])
