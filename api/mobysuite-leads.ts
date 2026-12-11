@@ -13,6 +13,7 @@ const TAMANO = 500
 const PROYECTOS_EXCLUIDOS = ['MARCHA BLANCA']
 
 interface MobyContacto {
+  contactProjectName?: string | null
   contactType?: string | null
   origin?: string | null
   media?: string | null
@@ -44,6 +45,21 @@ function fechaIso(fecha?: string | number | null): string | null {
   const lat = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(.*)$/.exec(fecha)
   return lat ? `${lat[3]}-${lat[2].padStart(2, '0')}-${lat[1].padStart(2, '0')}${lat[4]}` : null
 }
+
+// Mes ('YYYY-MM') en hora de Lima (UTC-5). Mobysuite guarda las fechas en UTC: sin esta conversión, un contacto de la noche
+// del último día del mes se cuenta en el mes siguiente. Las fechas sin hora (dd-mm-aaaa) se toman tal cual.
+function mesLima(fecha?: string | number | null): string | null {
+  if (fecha === null || fecha === undefined || fecha === '') return null
+  let d: Date | null = null
+  if (typeof fecha === 'number') d = new Date(fecha)
+  else if (/^\d{4}-\d{2}/.test(fecha)) d = new Date(/(Z|[+-]\d{2}:?\d{2})$/.test(fecha) ? fecha : `${fecha}Z`)
+  else return fechaIso(fecha)?.slice(0, 7) ?? null
+  if (Number.isNaN(d.getTime())) return null
+  return new Date(d.getTime() - 5 * 3600 * 1000).toISOString().slice(0, 7)
+}
+
+// Mayúsculas y sin tildes, para comparar textos
+const norm = (t?: string | null) => (t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase()
 
 async function getToken(host: string, clientId: string, clientSecret: string): Promise<string> {
   const body = new URLSearchParams({ grant_type: 'client_credentials', client_id: clientId, client_secret: clientSecret })
@@ -100,7 +116,7 @@ export default async function handler(req: Request): Promise<Response> {
       }
       return g
     }
-    const mesDe = (fecha?: string | number | null) => fechaIso(fecha)?.slice(0, 7) ?? null
+    const mesDe = mesLima
     const medioDe = (texto?: string | null) => limpio(texto, 'Sin medio').toUpperCase()
 
     for (const p of prospectos) {
@@ -118,6 +134,8 @@ export default async function handler(req: Request): Promise<Response> {
       const llegadas = new Map<string | null, { medio: string; campana: string }>()
       for (const c of contactos) {
         if (!c.contactType?.trim() || !c.origin?.trim()) continue
+        // Como el reporte de Mobysuite: no cuentan los contactos cargados por importación ni los del proyecto sin uso
+        if (norm(c.origin) === 'IMPORTACION' || PROYECTOS_EXCLUIDOS.includes(norm(c.contactProjectName))) continue
         const mes = mesDe(c.registrationDate)
         const previo = llegadas.get(mes)
         if (!previo) llegadas.set(mes, { medio: medioDe(c.media), campana: limpio(c.campaign, '') })
