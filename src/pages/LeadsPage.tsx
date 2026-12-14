@@ -3,7 +3,7 @@ import { Navigate } from 'react-router-dom'
 import { Loader2, Megaphone, RefreshCw } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useAuthStore } from '../store/authStore'
-import { ROLES } from '../features/solicitud/types/solicitud'
+import { puedeVerMarketing } from '../features/marketing/utils/acceso'
 import { getLeads, type GrupoLeads } from '../features/leads/services/leadsService'
 
 const AZUL = '#003D7D'
@@ -35,8 +35,8 @@ function Tile({ label, value, nota }: { label: string; value: string; nota?: str
 type Datos = Awaited<ReturnType<typeof getLeads>>
 
 export default function LeadsPage() {
-  const { userRole } = useAuthStore()
-  const permitido = userRole === ROLES.ADMIN || userRole === ROLES.APROBADOR
+  const { userRole, areaMarketing } = useAuthStore()
+  const permitido = puedeVerMarketing(userRole, areaMarketing)
 
   const [datos, setDatos] = useState<Datos | null>(null)
   const [error, setError] = useState<string | null>(null)

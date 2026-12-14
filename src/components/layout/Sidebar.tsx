@@ -64,7 +64,7 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
   const filteredMenu = menuItems.filter(item => {
     if (!item.roles) return true
     if (userRole === null) return false
-    if (item.path === '/marketing') return puedeVerMarketing(userRole, areaMarketing)
+    if (item.path === '/marketing' || item.path === '/leads') return puedeVerMarketing(userRole, areaMarketing)
     return item.roles.includes(userRole)
   })
 

@@ -68,7 +68,7 @@ async function getToken(host: string, clientId: string, clientSecret: string): P
   return ((await res.json()) as { accessToken: string }).accessToken
 }
 
-// Solo ADMIN (1) y APROBADOR (9)
+// ADMIN (1), APROBADOR (9) y usuarios de las áreas Marketing o Comercial (igual que features/marketing/utils/acceso.ts)
 async function requireRol(req: Request): Promise<boolean> {
   const url = process.env.VITE_SUPABASE_URL
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -78,7 +78,12 @@ async function requireRol(req: Request): Promise<boolean> {
   const { data: { user }, error } = await admin.auth.getUser(auth.slice(7))
   if (error || !user) return false
   const { data: rolRow } = await admin.from('usuario_rol').select('rol').eq('usuario', user.id).maybeSingle()
-  return [1, 9].includes(rolRow?.rol as number)
+  if ([1, 9].includes(rolRow?.rol as number)) return true
+  const { data: suyas } = await admin.from('area_usuario').select('area_id').eq('usuario_id', user.id).eq('estado', 1)
+  const ids = (suyas ?? []).map(a => a.area_id as number)
+  if (!ids.length) return false
+  const { data: areas } = await admin.from('area').select('nombre').in('id', ids)
+  return (areas ?? []).some(a => ['Marketing', 'Comercial'].includes(a.nombre as string))
 }
 
 type Grupo = { mes: string | null; proyecto: string; medio: string; campana: string; leads: number; cotizaron: number; contactos: number }
