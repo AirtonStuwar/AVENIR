@@ -3,11 +3,16 @@ import { createClient } from '@supabase/supabase-js'
 export const config = { runtime: 'edge' }
 
 // Lee la hoja de Drive "METAS COMERCIALES" (visible con el enlace) y devuelve metas, resultados y medios
-// por proyecto y mes. Solo lectura, no guarda nada. Una pestaña "REPORTE-<MES><AA>" por mes.
+// por proyecto y mes. Solo lectura, no guarda nada. La fuente oficial es la matriz de la pestaña "RESUMEN 2"
+// (confirmado por Marketing); las pestañas mensuales no se leen.
 // Uso: GET /api/marketing-hoja
 
 const HOJA = 'https://docs.google.com/spreadsheets/d/1RBVsqgaau46MRoUfoovQ3GuKgOPHtvmn/htmlview'
-const MESES: Record<string, number> = { ENE: 1, FEB: 2, MAR: 3, ABR: 4, MAY: 5, JUN: 6, JUL: 7, AGO: 8, SET: 9, SEP: 9, OCT: 10, NOV: 11, DIC: 12 }
+const PESTANA = 'RESUMEN 2'
+const MESES: Record<string, number> = {
+  ENERO: 1, FEBRERO: 2, MARZO: 3, ABRIL: 4, MAYO: 5, JUNIO: 6, JULIO: 7, AGOSTO: 8,
+  SETIEMBRE: 9, SEPTIEMBRE: 9, OCTUBRE: 10, NOVIEMBRE: 11, DICIEMBRE: 12,
+}
 const KPIS: Record<string, string> = { CAPTACIONES: 'Captaciones', PROFORMAS: 'Proformas', VISITAS: 'Visitas', SEPARACIONES: 'Separaciones', CAIDAS: 'Caídas', VENTAS: 'Ventas' }
 const MEDIOS: Record<string, string> = {
   META: 'META', GOOGLE: 'GOOGLE', NEXO: 'NEXO', WEB: 'WEB', 'WEB AVENIR': 'WEB', CERCO: 'CERCO', PANELES: 'PANELES',
@@ -64,60 +69,75 @@ function numero(t: string | undefined): number | null {
   return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : null
 }
 
-// Valor de la fila: la columna TOTAL; si está vacía, la suma de las semanas
-function valor(fila: string[], desde: number, total: number): number | null {
-  const t = numero(fila[total])
-  if (t !== null) return t
-  const semanas = fila.slice(desde + 1, total).map(numero).filter((v): v is number => v !== null)
-  return semanas.length ? semanas.reduce((a, b) => a + b, 0) : null
-}
+interface Columna { i: number; y: number; m: number }
 
-export function leerMes(html: string, y: number, m: number): Registro[] {
+// La matriz tiene un bloque por proyecto (indicadores y medios), con una columna por mes.
+// La fila de cabecera trae los años y la siguiente los meses; las columnas "TOTAL" se ignoran.
+export function leerMatriz(html: string): Registro[] {
   const registros = new Map<string, Registro>()
   let modo: 'kpi' | 'medios' | null = null
-  let actual: Registro | null = null
+  let p: string | null = null
   let col = 0
-  let total = 0
   let kpi = ''
+  let anios = new Map<number, number>()
+  let columnas: Columna[] = []
+
+  const registro = (y: number, m: number) => {
+    const clave = `${p}|${y}|${m}`
+    let r = registros.get(clave)
+    if (!r) registros.set(clave, r = { p: p!, y, m, real: {}, goal: {}, channels: {} })
+    return r
+  }
 
   for (const fila of cuadricula(html)) {
     const cabecera = fila.findIndex(v => /^KPIS?$/.test(norm(v)) || norm(v).startsWith('MEDIO DE'))
     if (cabecera > 0) {
       modo = norm(fila[cabecera]).startsWith('MEDIO') ? 'medios' : 'kpi'
       col = cabecera
-      total = fila.findIndex((v, i) => i > cabecera && norm(v) === 'TOTAL')
-      const p = proyecto(fila[cabecera - 1])
-      actual = null
+      p = proyecto(fila[cabecera - 1])
       kpi = ''
-      if (p && total > 0) {
-        actual = registros.get(p) ?? { p, y, m, real: {}, goal: {}, channels: {} }
-        registros.set(p, actual)
-      }
+      columnas = []
+      anios = new Map(fila.flatMap((v, i) => i > col && /^20\d\d$/.test(v) ? [[i, Number(v)] as [number, number]] : []))
       continue
     }
-    if (!actual || !modo) continue
+    if (!p || !modo) continue
+    if (!columnas.length) {
+      let y = 0
+      fila.forEach((v, i) => {
+        y = anios.get(i) ?? y
+        const m = MESES[norm(v)]
+        if (y && m && i > col) columnas.push({ i, y, m })
+      })
+      continue
+    }
     if (modo === 'medios') {
       const nombre = norm(fila[col] ?? '')
       if (nombre === 'TOTAL' || norm(fila[col - 1] ?? '') === 'TOTAL') { modo = null; continue }
       const medio = MEDIOS[nombre]
-      const v = medio ? valor(fila, col, total) : null
-      if (medio && v !== null) actual.channels[medio] = (actual.channels[medio] ?? 0) + v
+      if (!medio) continue
+      for (const c of columnas) {
+        const v = numero(fila[c.i])
+        if (v !== null) { const r = registro(c.y, c.m); r.channels[medio] = (r.channels[medio] ?? 0) + v }
+      }
     } else {
       kpi = KPIS[norm(fila[col - 1] ?? '')] ?? kpi
       const tipo = norm(fila[col] ?? '')
       if (!kpi || (tipo !== 'REAL' && tipo !== 'OBJETIVO')) continue
-      const v = valor(fila, col, total)
-      if (v !== null) (tipo === 'REAL' ? actual.real : actual.goal)[kpi] = v
+      for (const c of columnas) {
+        const v = numero(fila[c.i])
+        if (v !== null) { const r = registro(c.y, c.m); (tipo === 'REAL' ? r.real : r.goal)[kpi] = v }
+      }
     }
   }
-  return [...registros.values()].filter(r => Object.keys(r.real).length || Object.keys(r.goal).length)
+  // Los meses sin ningún dato (todo en cero o vacío) no se muestran
+  return [...registros.values()].filter(r => [r.real, r.goal, r.channels].some(o => Object.values(o).some(v => v !== 0)))
 }
 
-export function pestanas(indice: string): { nombre: string; gid: string; y: number; m: number }[] {
-  return [...indice.matchAll(/items\.push\(\{name: "([^"]+)"[^}]*?gid: "(\d+)"/g)].flatMap(([, nombre, gid]) => {
-    const f = /^REPORTE[ -]*(ENE|FEB|MAR|ABR|MAY|JUN|JUL|AGO|SET|SEP|OCT|NOV|DIC) ?(\d{2})$/.exec(norm(nombre))
-    return f ? [{ nombre: nombre.trim(), gid, y: 2000 + Number(f[2]), m: MESES[f[1]] }] : []
-  })
+export function buscarPestana(indice: string): string | null {
+  for (const [, nombre, gid] of indice.matchAll(/items\.push\(\{name: "([^"]+)"[^}]*?gid: "(\d+)"/g)) {
+    if (norm(nombre) === PESTANA) return gid
+  }
+  return null
 }
 
 async function leerUrl(url: string): Promise<string> {
@@ -147,20 +167,11 @@ async function requireRol(req: Request): Promise<boolean> {
 export default async function handler(req: Request): Promise<Response> {
   if (!(await requireRol(req))) return Response.json({ error: 'No autorizado' }, { status: 401 })
   try {
-    const meses = pestanas(await leerUrl(HOJA))
-    if (!meses.length) throw new Error('La hoja no tiene pestañas "REPORTE-…" o dejó de estar compartida con el enlace.')
-    const avisos: string[] = []
-    const resultados = await Promise.all(meses.map(async t => {
-      try {
-        const filas = leerMes(await leerUrl(`${HOJA}/sheet?headers=true&gid=${t.gid}`), t.y, t.m)
-        if (!filas.length) avisos.push(t.nombre)
-        return filas
-      } catch {
-        avisos.push(t.nombre)
-        return []
-      }
-    }))
-    return Response.json({ filas: resultados.flat(), avisos })
+    const gid = buscarPestana(await leerUrl(HOJA))
+    if (!gid) throw new Error(`La hoja no tiene la pestaña "${PESTANA}" o dejó de estar compartida con el enlace.`)
+    const filas = leerMatriz(await leerUrl(`${HOJA}/sheet?headers=true&gid=${gid}`))
+    if (!filas.length) throw new Error(`No se pudo leer la matriz de "${PESTANA}". Revisa que no haya cambiado su diseño.`)
+    return Response.json({ filas, avisos: [] })
   } catch (err) {
     return Response.json({ error: err instanceof Error ? err.message : 'Error desconocido' }, { status: 500 })
   }

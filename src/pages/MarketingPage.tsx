@@ -67,10 +67,10 @@ export default function MarketingPage() {
         <>
           {error && <p className="bg-red-50 text-red-700 rounded-xl p-3 text-sm">{error}</p>}
           {!datos && !error && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" />Leyendo la hoja de metas…</p>}
-          {datos && !!datos.avisos.length && <p className="bg-amber-50 text-amber-800 rounded-xl p-3 text-sm">No se pudieron leer estas pestañas: {datos.avisos.join(', ')}.</p>}
+          {datos && !!datos.avisos.length && <p className="bg-amber-50 text-amber-800 rounded-xl p-3 text-sm">Avisos de la hoja: {datos.avisos.join(', ')}.</p>}
           {datos && !!datos.filas.length && <EmbudoTab filas={reales ? unirConHoja(datos.filas, reales) : datos.filas} />}
           <p className="text-xs text-gray-400">
-            Hasta noviembre 2026: hoja de Drive «METAS COMERCIALES», llenada a mano. Desde diciembre 2026: captaciones, medios, proformas (clientes cotizados),
+            Hasta noviembre 2026: matriz «RESUMEN 2» de la hoja de Drive «METAS COMERCIALES», llenada a mano. Desde diciembre 2026: captaciones, medios, proformas (clientes cotizados),
             visitas (clientes con contacto «Visita»), separaciones y ventas (departamentos con reserva o promesa) salen de Mobysuite; las metas y las caídas, de la hoja.
             Se muestran MIXXO, Costazul, Parkview, Parque Fátima y Tinto, desde enero de 2024. El mes en curso está incompleto y su meta es la del mes entero.
           </p>
