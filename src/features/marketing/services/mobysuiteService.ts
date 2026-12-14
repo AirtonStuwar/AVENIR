@@ -33,12 +33,12 @@ async function pedir<T>(query: string, cuerpo?: string): Promise<T> {
   throw new Error(ultimo)
 }
 
-async function todasLasPaginas<T extends { paginas: number }>(query: string, avance?: (hechas: number, total: number) => void, cuerpo?: string): Promise<T[]> {
+async function todasLasPaginas<T extends { paginas: number }>(query: string, avance?: (hechas: number, total: number) => void, cuerpo?: string, aLaVez = 4): Promise<T[]> {
   const primera = await pedir<T>(`${query}&page=0`, cuerpo)
   const out = [primera]
-  for (let p = 1; p < primera.paginas; p += 4) {
+  for (let p = 1; p < primera.paginas; p += aLaVez) {
     avance?.(p, primera.paginas)
-    out.push(...await Promise.all(Array.from({ length: Math.min(4, primera.paginas - p) }, (_, i) => pedir<T>(`${query}&page=${p + i}`, cuerpo))))
+    out.push(...await Promise.all(Array.from({ length: Math.min(aLaVez, primera.paginas - p) }, (_, i) => pedir<T>(`${query}&page=${p + i}`, cuerpo))))
   }
   return out
 }
@@ -63,15 +63,38 @@ function atribuir(minuta: Contratos['minutas'][number], todas: Atribucion[]): Mi
   }
 }
 
+// Última consulta, solo cifras y minutas sin datos personales: permite mostrar algo al instante mientras se actualiza
+const GUARDADO = 'avenir-marketing-mobysuite-v1'
+export interface Guardado { fecha: string; datos: DatosReales }
+
+export function leerGuardado(): Guardado | null {
+  try {
+    return JSON.parse(localStorage.getItem(GUARDADO) ?? 'null') as Guardado | null
+  } catch {
+    return null
+  }
+}
+
+export function guardar(datos: DatosReales): Guardado {
+  const g = { fecha: new Date().toISOString(), datos }
+  try {
+    localStorage.setItem(GUARDADO, JSON.stringify(g))
+  } catch {
+    // sin espacio o sin permiso: solo se pierde la vista rápida
+  }
+  return g
+}
+
 export async function getDatosReales(avance: (texto: string) => void): Promise<DatosReales> {
-  avance('contratos')
-  const contratos = await pedir<Contratos>('fuente=contratos')
-  avance('cotizaciones')
-  const cotizaciones = await todasLasPaginas<Cotizaciones>('fuente=cotizaciones')
+  avance('contratos y cotizaciones')
+  const [contratos, cotizaciones] = await Promise.all([
+    pedir<Contratos>('fuente=contratos'),
+    todasLasPaginas<Cotizaciones>('fuente=cotizaciones'),
+  ])
   avance('prospectos')
   const claves = [...new Set(contratos.minutas.filter(m => m.p !== 'MIXXO').flatMap(m => m.claves))]
   const prospectos = await todasLasPaginas<Prospectos>('fuente=prospectos',
-    (hechas, total) => avance(`prospectos, ${Math.round(hechas / total * 100)}%`), claves.join(','))
+    (hechas, total) => avance(`prospectos, ${Math.round(hechas / total * 100)}%`), claves.join(','), 8)
 
   const filas = new Map<string, DatosReales['filas'][number]>()
   const fila = (mes: number, p: string) => {

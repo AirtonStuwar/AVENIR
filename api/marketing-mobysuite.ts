@@ -140,8 +140,9 @@ export default async function handler(req: Request): Promise<Response> {
     if (fuente === 'contratos') {
       const cifras: { mes: string; p: string; indicador: 'Separaciones' | 'Ventas'; n: number }[] = []
       const minutas: { p: string; date: string; claves: string[] }[] = []
-      for (const [id, p] of Object.entries(PROYECTOS)) {
-        const contratos = contenido(await pedir<Pagina<Contrato>>(`${base}/contracts?project=${id}`))
+      const porProyecto = await Promise.all(Object.entries(PROYECTOS).map(async ([id, p]) =>
+        ({ p, contratos: contenido(await pedir<Pagina<Contrato>>(`${base}/contracts?project=${id}`)) })))
+      for (const { p, contratos } of porProyecto) {
         for (const c of contratos) {
           const departamentos = (c.bienes ?? []).filter(b => norm(b.tipoBien) === 'DEPARTAMENTO' && !b.eliminadoContrato).length
           if (!departamentos) continue

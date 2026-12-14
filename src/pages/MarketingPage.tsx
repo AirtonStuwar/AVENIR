@@ -4,7 +4,7 @@ import { Loader2 } from 'lucide-react'
 import { useAuthStore } from '../store/authStore'
 import { ROLES } from '../features/solicitud/types/solicitud'
 import { getHojaMarketing, type RegistroMes } from '../features/marketing/services/marketingService'
-import { getDatosReales, unirConHoja, type DatosReales } from '../features/marketing/services/mobysuiteService'
+import { getDatosReales, guardar, leerGuardado, unirConHoja, type Guardado } from '../features/marketing/services/mobysuiteService'
 import EmbudoTab from '../features/marketing/components/EmbudoTab'
 import MinutasTab from '../features/marketing/components/MinutasTab'
 
@@ -14,7 +14,8 @@ export default function MarketingPage() {
   const [tab, setTab] = useState<'embudo' | 'minutas'>('embudo')
   const [datos, setDatos] = useState<{ filas: RegistroMes[]; avisos: string[] } | null>(null)
   const [error, setError] = useState('')
-  const [reales, setReales] = useState<DatosReales | null>(null)
+  const [consulta, setConsulta] = useState<Guardado | null>(leerGuardado)
+  const [actualizando, setActualizando] = useState(true)
   const [errorReales, setErrorReales] = useState('')
   const [paso, setPaso] = useState('')
 
@@ -25,12 +26,15 @@ export default function MarketingPage() {
       .then(d => { if (vigente) setDatos(d) })
       .catch(e => { if (vigente) setError(e instanceof Error ? e.message : 'No se pudo leer la hoja') })
     getDatosReales(t => { if (vigente) setPaso(t) })
-      .then(d => { if (vigente) setReales(d) })
-      .catch(e => { if (vigente) setErrorReales(e instanceof Error ? e.message : 'No se pudo consultar Mobysuite') })
+      .then(d => { const g = guardar(d); if (vigente) { setConsulta(g); setActualizando(false) } })
+      .catch(e => { if (vigente) { setErrorReales(e instanceof Error ? e.message : 'No se pudo consultar Mobysuite'); setActualizando(false) } })
     return () => { vigente = false }
   }, [permitido])
 
   if (userRole && !permitido) return <Navigate to="/dashboard" replace />
+
+  const reales = consulta?.datos
+  const fechaConsulta = consulta ? new Date(consulta.fecha).toLocaleString('es-PE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''
 
   const boton = (id: 'embudo' | 'minutas', texto: string) => (
     <button onClick={() => setTab(id)} aria-selected={tab === id} role="tab"
@@ -45,8 +49,18 @@ export default function MarketingPage() {
       </div>
       <div className="flex gap-2" role="tablist">{boton('embudo', 'Embudos')}{boton('minutas', 'Ventas en minuta')}</div>
 
-      {!reales && !errorReales && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" />Consultando Mobysuite ({paso || 'inicio'})… Mientras tanto, diciembre muestra lo anotado en la hoja.</p>}
-      {errorReales && <p className="bg-amber-50 text-amber-800 rounded-xl p-3 text-sm">No se pudo consultar Mobysuite ({errorReales}). Diciembre muestra lo anotado a mano en la hoja, no los datos reales.</p>}
+      {actualizando && (
+        <p className="flex items-center gap-2 text-sm text-gray-500">
+          <Loader2 className="w-4 h-4 animate-spin" />Consultando Mobysuite ({paso || 'inicio'})…
+          {consulta ? ` Mientras tanto ves los datos del ${fechaConsulta}.` : ' Mientras tanto, diciembre muestra lo anotado en la hoja.'}
+        </p>
+      )}
+      {!actualizando && !errorReales && <p className="text-sm text-gray-400">Mobysuite actualizado el {fechaConsulta}.</p>}
+      {errorReales && (
+        <p className="bg-amber-50 text-amber-800 rounded-xl p-3 text-sm">
+          No se pudo consultar Mobysuite ({errorReales}). {consulta ? `Ves los datos del ${fechaConsulta}.` : 'Diciembre muestra lo anotado a mano en la hoja, no los datos reales.'}
+        </p>
+      )}
 
       {tab === 'minutas' ? <MinutasTab nuevas={reales?.minutas ?? []} /> : (
         <>
