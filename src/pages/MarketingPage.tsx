@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { useAuthStore } from '../store/authStore'
-import { ROLES } from '../features/solicitud/types/solicitud'
+import { puedeVerMarketing } from '../features/marketing/utils/acceso'
 import { getHojaMarketing, type RegistroMes } from '../features/marketing/services/marketingService'
 import { getDatosReales, guardar, leerGuardado, unirConHoja, type Guardado } from '../features/marketing/services/mobysuiteService'
 import EmbudoTab from '../features/marketing/components/EmbudoTab'
@@ -10,7 +10,8 @@ import MinutasTab from '../features/marketing/components/MinutasTab'
 
 export default function MarketingPage() {
   const userRole = useAuthStore(s => s.userRole)
-  const permitido = userRole === ROLES.ADMIN || userRole === ROLES.APROBADOR
+  const areaMarketing = useAuthStore(s => s.areaMarketing)
+  const permitido = puedeVerMarketing(userRole, areaMarketing)
   const [tab, setTab] = useState<'embudo' | 'minutas'>('embudo')
   const [datos, setDatos] = useState<{ filas: RegistroMes[]; avisos: string[] } | null>(null)
   const [error, setError] = useState('')

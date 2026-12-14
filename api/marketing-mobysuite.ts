@@ -3,7 +3,8 @@ import { createClient } from '@supabase/supabase-js'
 export const config = { runtime: 'edge' }
 
 // Datos reales de Mobysuite para el dashboard de marketing, desde diciembre 2026. Solo lectura, no guarda nada.
-// No devuelve nombres, documentos, teléfonos ni correos: solo cifras e identificadores para no contar dos veces al mismo cliente.
+// No devuelve nombres, documentos, teléfonos ni correos: solo cifras e identificadores para no contar dos veces al mismo cliente
+// (del documento solo sale una huella con clave secreta del servidor, que no se puede revertir).
 //   ?fuente=contratos                      separaciones y ventas (departamentos) y lista de minutas
 //   ?fuente=cotizaciones&page=N            clientes cotizados por mes y proyecto
 //   ?fuente=prospectos&page=N              captaciones, medios y visitas; con POST y las claves de clientes en el cuerpo, su medio y campaña
@@ -78,11 +79,13 @@ function limpio(t?: string | null): string {
 }
 
 // Claves para reconocer al mismo cliente en contratos y prospectos: id interno y huella del documento
-async function clavesCliente(id?: number | null, rut?: string | null): Promise<string[]> {
+async function clavesCliente(secreto: string, id?: number | null, rut?: string | null): Promise<string[]> {
   const claves = id ? [`i${id}`] : []
   const doc = (rut ?? '').replace(/[^0-9A-Za-z]/g, '').toUpperCase()
   if (doc.length >= 7) {
-    const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(doc))
+    const cod = new TextEncoder()
+    const llave = await crypto.subtle.importKey('raw', cod.encode(secreto), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+    const h = await crypto.subtle.sign('HMAC', llave, cod.encode(doc))
     claves.push(`h${[...new Uint8Array(h)].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('')}`)
   }
   return claves
@@ -95,7 +98,7 @@ async function getToken(host: string, clientId: string, clientSecret: string): P
   return ((await res.json()) as { accessToken: string }).accessToken
 }
 
-// Solo ADMIN (1) y APROBADOR (9)
+// ADMIN (1), APROBADOR (9) y usuarios de las áreas Marketing o Comercial (igual que features/marketing/utils/acceso.ts)
 async function requireRol(req: Request): Promise<boolean> {
   const url = process.env.VITE_SUPABASE_URL
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -105,7 +108,12 @@ async function requireRol(req: Request): Promise<boolean> {
   const { data: { user }, error } = await admin.auth.getUser(auth.slice(7))
   if (error || !user) return false
   const { data: rolRow } = await admin.from('usuario_rol').select('rol').eq('usuario', user.id).maybeSingle()
-  return [1, 9].includes(rolRow?.rol as number)
+  if ([1, 9].includes(rolRow?.rol as number)) return true
+  const { data: suyas } = await admin.from('area_usuario').select('area_id').eq('usuario_id', user.id).eq('estado', 1)
+  const ids = (suyas ?? []).map(a => a.area_id as number)
+  if (!ids.length) return false
+  const { data: areas } = await admin.from('area').select('nombre').in('id', ids)
+  return (areas ?? []).some(a => ['Marketing', 'Comercial'].includes(a.nombre as string))
 }
 
 export default async function handler(req: Request): Promise<Response> {
@@ -151,7 +159,7 @@ export default async function handler(req: Request): Promise<Response> {
             if (!dia || dia.slice(0, 7) < DESDE) continue
             cifras.push({ mes: dia.slice(0, 7), p, indicador, n: departamentos })
             if (indicador === 'Ventas') {
-              const claves = await clavesCliente(c.cliente?.id, c.cliente?.rut)
+              const claves = await clavesCliente(MOBY_CLIENT_SECRET, c.cliente?.id, c.cliente?.rut)
               for (let i = 0; i < departamentos; i++) minutas.push({ p, date: dia, claves })
             }
           }
@@ -189,7 +197,7 @@ export default async function handler(req: Request): Promise<Response> {
         const p = proyectoDe(x.projectName)
 
         if (pedidas.size) {
-          const claves = await clavesCliente(x.customerId, x.customerRut)
+          const claves = await clavesCliente(MOBY_CLIENT_SECRET, x.customerId, x.customerRut)
           if (claves.some(k => pedidas.has(k))) {
             const conMedio = contactos.find(c => c.media?.trim())
             const conCampana = contactos.find(c => c.campaign?.trim())

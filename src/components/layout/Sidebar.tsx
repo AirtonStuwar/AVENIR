@@ -3,6 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { LayoutDashboard, FileText, Users, Briefcase, LogOut, X, AlertCircle, Receipt, RefreshCw, BarChart2, Building2, Wallet, PieChart, RotateCcw, UserCog, Landmark, Banknote, TrendingUp, LineChart, Building, Megaphone, Target, ChevronDown, ChevronRight } from 'lucide-react';
 import { supabase } from '../../api/supabase';
 import { useAuthStore } from '../../store/authStore';
+import { puedeVerMarketing } from '../../features/marketing/utils/acceso';
 
 // ── Menú + roles ─────────────────────────────────────────────────
 // Roles: 1=Admin | 8=Evaluador | 9=Aprobador | 10=Visualizador | 11=Usuario
@@ -49,7 +50,7 @@ interface SidebarProps {
 }
 
 export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
-  const { userRole, usuarioProfile } = useAuthStore()
+  const { userRole, usuarioProfile, areaMarketing } = useAuthStore()
   const location = useLocation()
   const [logoutOpen, setLogoutOpen] = useState(false)
   const [egresoOpen, setEgresoOpen] = useState(
@@ -63,6 +64,7 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
   const filteredMenu = menuItems.filter(item => {
     if (!item.roles) return true
     if (userRole === null) return false
+    if (item.path === '/marketing') return puedeVerMarketing(userRole, areaMarketing)
     return item.roles.includes(userRole)
   })
 
