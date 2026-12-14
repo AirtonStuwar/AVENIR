@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { useAuthStore } from '../store/authStore'
 import { puedeVerMarketing } from '../features/marketing/utils/acceso'
@@ -7,12 +7,20 @@ import { getHojaMarketing, type RegistroMes } from '../features/marketing/servic
 import { getDatosReales, guardar, leerGuardado, unirConHoja, type Guardado } from '../features/marketing/services/mobysuiteService'
 import EmbudoTab from '../features/marketing/components/EmbudoTab'
 import MinutasTab from '../features/marketing/components/MinutasTab'
+import LeadsTab from '../features/leads/components/LeadsTab'
+
+type Tab = 'embudo' | 'minutas' | 'leads'
 
 export default function MarketingPage() {
   const userRole = useAuthStore(s => s.userRole)
   const areaMarketing = useAuthStore(s => s.areaMarketing)
   const permitido = puedeVerMarketing(userRole, areaMarketing)
-  const [tab, setTab] = useState<'embudo' | 'minutas'>('embudo')
+  const [params, setParams] = useSearchParams()
+  const pedida = params.get('tab')
+  const tab: Tab = pedida === 'minutas' || pedida === 'leads' ? pedida : 'embudo'
+  // Una vez abierta, Leads queda montada para no volver a consultar al cambiar de pestaña
+  const [leadsAbierto, setLeadsAbierto] = useState(tab === 'leads')
+  const irA = (id: Tab) => { if (id === 'leads') setLeadsAbierto(true); setParams(id === 'embudo' ? {} : { tab: id }, { replace: true }) }
   const [datos, setDatos] = useState<{ filas: RegistroMes[]; avisos: string[] } | null>(null)
   const [error, setError] = useState('')
   const [consulta, setConsulta] = useState<Guardado | null>(leerGuardado)
@@ -37,8 +45,8 @@ export default function MarketingPage() {
   const reales = consulta?.datos
   const fechaConsulta = consulta ? new Date(consulta.fecha).toLocaleString('es-PE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''
 
-  const boton = (id: 'embudo' | 'minutas', texto: string) => (
-    <button onClick={() => setTab(id)} aria-selected={tab === id} role="tab"
+  const boton = (id: Tab, texto: string) => (
+    <button onClick={() => irA(id)} aria-selected={tab === id} role="tab"
       className={`px-4 py-2 rounded-xl text-sm font-medium ${tab === id ? 'bg-[#003D7D] text-white' : 'bg-white border border-gray-200 text-gray-600'}`}>{texto}</button>
   )
 
@@ -48,22 +56,25 @@ export default function MarketingPage() {
         <h1 className="text-xl font-bold text-gray-800">Dashboard de Marketing</h1>
         <p className="text-sm text-gray-500">Captación y desempeño comercial</p>
       </div>
-      <div className="flex gap-2" role="tablist">{boton('embudo', 'Embudos')}{boton('minutas', 'Ventas en minuta')}</div>
+      <div className="flex gap-2" role="tablist">{boton('embudo', 'Embudos')}{boton('minutas', 'Ventas en minuta')}{boton('leads', 'Leads')}</div>
 
-      {actualizando && (
+      {(leadsAbierto || tab === 'leads') && <div className={tab === 'leads' ? '' : 'hidden'}><LeadsTab /></div>}
+
+      {tab !== 'leads' && actualizando && (
         <p className="flex items-center gap-2 text-sm text-gray-500">
           <Loader2 className="w-4 h-4 animate-spin" />Consultando Mobysuite ({paso || 'inicio'})…
           {consulta ? ` Mientras tanto ves los datos del ${fechaConsulta}.` : ' Mientras tanto, diciembre muestra lo anotado en la hoja.'}
         </p>
       )}
-      {!actualizando && !errorReales && <p className="text-sm text-gray-400">Mobysuite actualizado el {fechaConsulta}.</p>}
-      {errorReales && (
+      {tab !== 'leads' && !actualizando && !errorReales && <p className="text-sm text-gray-400">Mobysuite actualizado el {fechaConsulta}.</p>}
+      {tab !== 'leads' && errorReales && (
         <p className="bg-amber-50 text-amber-800 rounded-xl p-3 text-sm">
           No se pudo consultar Mobysuite ({errorReales}). {consulta ? `Ves los datos del ${fechaConsulta}.` : 'Diciembre muestra lo anotado a mano en la hoja, no los datos reales.'}
         </p>
       )}
 
-      {tab === 'minutas' ? <MinutasTab nuevas={reales?.minutas ?? []} /> : (
+      {tab === 'minutas' && <MinutasTab nuevas={reales?.minutas ?? []} />}
+      {tab === 'embudo' && (
         <>
           {error && <p className="bg-red-50 text-red-700 rounded-xl p-3 text-sm">{error}</p>}
           {!datos && !error && <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" />Leyendo la hoja de metas…</p>}

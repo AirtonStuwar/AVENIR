@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { LayoutDashboard, FileText, Users, Briefcase, LogOut, X, AlertCircle, Receipt, RefreshCw, BarChart2, Building2, Wallet, PieChart, RotateCcw, UserCog, Landmark, Banknote, TrendingUp, LineChart, Building, Megaphone, Target, ChevronDown, ChevronRight } from 'lucide-react';
+import { LayoutDashboard, FileText, Users, Briefcase, LogOut, X, AlertCircle, Receipt, RefreshCw, BarChart2, Building2, Wallet, PieChart, RotateCcw, UserCog, Landmark, Banknote, TrendingUp, LineChart, Building, Target, ChevronDown, ChevronRight } from 'lucide-react';
 import { supabase } from '../../api/supabase';
 import { useAuthStore } from '../../store/authStore';
 import { puedeVerMarketing } from '../../features/marketing/utils/acceso';
@@ -24,7 +24,6 @@ const menuItems = [
   { name: 'Ingreso',   path: '/ingreso',   icon: TrendingUp, roles: [1, 9, 10, 12] },
   { name: 'Finanzas',  path: '/finanzas',  icon: LineChart,  roles: [1, 9, 12] },
   { name: 'Status de Proyecto', path: '/status-proyecto', icon: Building, roles: [1, 9, 12] },
-  { name: 'Leads',       path: '/leads',       icon: Megaphone,  roles: [1, 9] },
   { name: 'Marketing',   path: '/marketing',   icon: Target,     roles: [1, 9] },
   { name: 'Usuarios',    path: '/usuarios',    icon: UserCog,    roles: [1] },
   { name: 'Proveedores', path: '/proveedores', icon: Users,      roles: [1, 11] },
@@ -64,7 +63,7 @@ export const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
   const filteredMenu = menuItems.filter(item => {
     if (!item.roles) return true
     if (userRole === null) return false
-    if (item.path === '/marketing' || item.path === '/leads') return puedeVerMarketing(userRole, areaMarketing)
+    if (item.path === '/marketing') return puedeVerMarketing(userRole, areaMarketing)
     return item.roles.includes(userRole)
   })
 

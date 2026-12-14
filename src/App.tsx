@@ -36,7 +36,6 @@ import UsuariosPage from './pages/UsuariosPage';
 import ConciliacionBancariaPage from './pages/ConciliacionBancariaPage';
 import IngresoPage from './pages/IngresoPage';
 import StatusProyectoPage from './pages/StatusProyectoPage';
-import LeadsPage from './pages/LeadsPage';
 import MarketingPage from './pages/MarketingPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
@@ -107,7 +106,7 @@ function App() {
             <Route path="/conciliacion"    element={<ConciliacionBancariaPage />} />
             <Route path="/ingreso"         element={<IngresoPage />} />
             <Route path="/status-proyecto" element={<StatusProyectoPage />} />
-            <Route path="/leads"           element={<LeadsPage />} />
+            <Route path="/leads"           element={<Navigate to="/marketing?tab=leads" replace />} />
             <Route path="/marketing"       element={<MarketingPage />} />
             <Route path="/plan-contable"   element={<PlanContableGastoPage />} />
             <Route path="/areas"           element={<AreasConsumoPage />} />

@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Navigate } from 'react-router-dom'
-import { Loader2, Megaphone, RefreshCw } from 'lucide-react'
+import { Loader2, RefreshCw } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { useAuthStore } from '../store/authStore'
-import { puedeVerMarketing } from '../features/marketing/utils/acceso'
-import { getLeads, type GrupoLeads } from '../features/leads/services/leadsService'
+import { getLeads, type GrupoLeads } from '../services/leadsService'
 
 const AZUL = '#003D7D'
 const VERDE = '#34A853'
@@ -34,10 +31,8 @@ function Tile({ label, value, nota }: { label: string; value: string; nota?: str
 
 type Datos = Awaited<ReturnType<typeof getLeads>>
 
-export default function LeadsPage() {
-  const { userRole, areaMarketing } = useAuthStore()
-  const permitido = puedeVerMarketing(userRole, areaMarketing)
-
+// Pestaña "Leads" del Dashboard de Marketing (el acceso lo controla la página)
+export default function LeadsTab() {
   const [datos, setDatos] = useState<Datos | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -60,9 +55,7 @@ export default function LeadsPage() {
     } finally { if (id === pedido.current) setLoading(false) }
   }, [])
 
-  useEffect(() => { if (permitido) cargar() }, [permitido, cargar])
-
-  if (!permitido) return <Navigate to="/dashboard" replace />
+  useEffect(() => { cargar() }, [cargar])
 
   // Con un rango de meses elegido, los leads sin fecha quedan fuera
   const enRango = (g: GrupoLeads) => (!desde && !hasta) || (!!g.mes && (!desde || g.mes >= desde) && (!hasta || g.mes <= hasta))
@@ -122,15 +115,9 @@ export default function LeadsPage() {
   const campo = 'h-9 rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#003D7D]/20'
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6 space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#003D7D]/10 text-[#003D7D] flex items-center justify-center"><Megaphone size={20} /></div>
-          <div>
-            <h1 className="text-xl font-bold text-[#003D7D]">Leads</h1>
-            <p className="text-sm text-gray-400">Contactos y prospectos de Mobysuite</p>
-          </div>
-        </div>
+    <div className="space-y-5">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-gray-400">Contactos y prospectos de Mobysuite</p>
         <button onClick={cargar} disabled={loading} title="Actualizar"
           className="h-9 w-9 flex items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-500 hover:bg-gray-50">
           <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
