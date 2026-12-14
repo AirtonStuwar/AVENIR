@@ -4,25 +4,29 @@ import { PROYECTOS, type Minuta } from '../services/marketingService'
 import { Barra, Panel, Tarjeta } from './Piezas'
 import { descargarCsv, fmt, pct, selector, td, th } from '../utils/formato'
 
-// Departamentos en minuta del archivo "minuta avenir.xlsx" (28/05 al 23/11 de 2026), sin MIXXO ni cocheras sueltas
-const MINUTAS = datos as Minuta[]
+// Departamentos en minuta del archivo "minuta avenir.xlsx" (28/05 al 23/11 de 2026), sin MIXXO ni cocheras sueltas.
+// Desde diciembre 2026 se agregan las de Mobysuite (prop nuevas).
+const ARCHIVO = datos as Minuta[]
 const CON_MINUTAS = PROYECTOS.filter(p => p !== 'MIXXO')
-const FECHAS = MINUTAS.map(r => r.date).sort()
-const MEDIOS = [...new Set(MINUTAS.map(r => r.media))].sort()
-
 function ranking(rs: Minuta[], campo: 'media' | 'campaign') {
   const m = new Map<string, number>()
   for (const r of rs) m.set(r[campo], (m.get(r[campo]) ?? 0) + 1)
   return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
 }
 
-export default function MinutasTab() {
+export default function MinutasTab({ nuevas }: { nuevas: Minuta[] }) {
+  const minutas = [...ARCHIVO, ...nuevas]
+  const fechas = minutas.map(r => r.date).sort()
+  const MEDIOS = [...new Set(minutas.map(r => r.media))].sort()
   const [proyecto, setProyecto] = useState('')
   const [medio, setMedio] = useState('')
-  const [desde, setDesde] = useState(FECHAS[0])
-  const [hasta, setHasta] = useState(FECHAS[FECHAS.length - 1])
+  // Vacío = todo el rango disponible
+  const [desdeElegido, setDesde] = useState('')
+  const [hastaElegido, setHasta] = useState('')
+  const desde = desdeElegido || fechas[0]
+  const hasta = hastaElegido || fechas[fechas.length - 1]
 
-  const todos = MINUTAS.filter(r => r.date >= desde && r.date <= hasta && (!medio || r.media === medio))
+  const todos = minutas.filter(r => r.date >= desde && r.date <= hasta && (!medio || r.media === medio))
   const sel = proyecto ? todos.filter(r => r.p === proyecto) : todos
   const medios = ranking(sel, 'media')
   const conCampana = sel.filter(r => r.campaign)

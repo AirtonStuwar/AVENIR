@@ -38,7 +38,6 @@ import IngresoPage from './pages/IngresoPage';
 import StatusProyectoPage from './pages/StatusProyectoPage';
 import LeadsPage from './pages/LeadsPage';
 import MarketingPage from './pages/MarketingPage';
-import DashboardSondaPage from './pages/DashboardSondaPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 
@@ -110,7 +109,6 @@ function App() {
             <Route path="/status-proyecto" element={<StatusProyectoPage />} />
             <Route path="/leads"           element={<LeadsPage />} />
             <Route path="/marketing"       element={<MarketingPage />} />
-            <Route path="/dashboard-sonda" element={<DashboardSondaPage />} />
             <Route path="/plan-contable"   element={<PlanContableGastoPage />} />
             <Route path="/areas"           element={<AreasConsumoPage />} />
             <Route path="/finanzas"        element={<FinanzasEgresosPage />} />

@@ -6,7 +6,7 @@ import { colorMeta, descargarCsv, fmt, pct, selector, td, th } from '../utils/fo
 
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Set', 'Oct', 'Nov', 'Dic']
 const GRUPOS: Record<string, string> = {
-  META: 'Digital', GOOGLE: 'Digital', NEXO: 'Digital', WEB: 'Digital',
+  META: 'Digital', GOOGLE: 'Digital', NEXO: 'Digital', WEB: 'Digital', 'ASISTENTE IA': 'Digital',
   CERCO: 'Tradicional', PANELES: 'Tradicional', ACTIVACIONES: 'Tradicional', FERIA: 'Tradicional',
   CORREDORES: 'Otros', REFERIDOS: 'Otros', OTROS: 'Otros',
 }
@@ -130,7 +130,7 @@ export default function EmbudoTab({ filas }: { filas: RegistroMes[] }) {
             )
           })}
         </Panel>
-        <Panel titulo="Medios de captación" nota="Cantidad y participación según la hoja.">
+        <Panel titulo="Medios de captación" nota="Cantidad y participación del periodo.">
           {medios.map(x => <Barra key={x.c} nombre={x.c} valor={x.v} max={medios[0].v} color={COLORES[GRUPOS[x.c]]} texto={`${fmt(x.v)} · ${pct(x.v, totalMedios)}`} />)}
         </Panel>
         <Panel titulo="Composición de la captación" nota="Digital, tradicional y otros medios.">
