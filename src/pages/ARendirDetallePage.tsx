@@ -598,12 +598,12 @@ export default function ARendirDetallePage() {
   const canAprobar        = solicitud?.estado === 'Evaluado' && (isAprobador || isAdmin)
   const canRechazar       = solicitud?.estado === 'Evaluado' && (isAprobador || isAdmin)
   const canEditDet        = (isAdmin || ((userRole === ROLES.USUARIO) && isOwner)) &&
-    ['Aprobado', 'Pagado', 'Observado'].includes(solicitud?.estado ?? '')
+    ['Devuelto', 'Aprobado', 'Pagado', 'Observado'].includes(solicitud?.estado ?? '')
   // Datos generales: el dueño (o ADMIN) puede corregirlos mientras nadie la ha evaluado todavía
   const canEditarDatos    = (isAdmin || ((userRole === ROLES.USUARIO) && isOwner)) &&
     ['Pendiente', 'Devuelto'].includes(solicitud?.estado ?? '')
   const canEditSustento   = (isAdmin || ((userRole === ROLES.USUARIO) && isOwner)) &&
-    ['Pendiente', 'Evaluado', 'Aprobado', 'Pagado', 'Observado'].includes(solicitud?.estado ?? '')
+    ['Pendiente', 'Devuelto', 'Evaluado', 'Aprobado', 'Pagado', 'Observado'].includes(solicitud?.estado ?? '')
   const canReenviarConta  = solicitud?.estado === 'Observado' && (isAdmin || ((userRole === ROLES.USUARIO) && isOwner))
   const canMarcarPagado   = solicitud?.estado === 'Aprobado' && (isVisualizador || isAdmin)
   const canEnviarRendicion = solicitud?.estado === 'Pagado' && (isAdmin || ((userRole === ROLES.USUARIO) && isOwner))
