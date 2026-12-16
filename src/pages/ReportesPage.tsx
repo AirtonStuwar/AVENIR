@@ -31,6 +31,12 @@ const fmtDate = (s: string | null) => {
   }
 }
 
+const diasDesde = (s: string | null) => {
+  if (!s) return null
+  const t = new Date(s.slice(0, 10) + 'T00:00:00').getTime()
+  return Number.isNaN(t) ? null : Math.max(0, Math.floor((Date.now() - t) / 86_400_000))
+}
+
 // Default: current month
 const today = new Date()
 const firstOfMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-01`
@@ -91,7 +97,16 @@ export default function ReportesPage() {
   const [proyectoId,    setProyectoId]    = useState<number | null>(null)
   // Solo VISUALIZADOR: filtra lo ya exportado/visible entre todo (Aprobado+Pagado) o solo lo que falta pagar
   const [pagoFilter,    setPagoFilter]    = useState<'todos' | 'pendiente'>('todos')
-  const rows = isVisualizador && pagoFilter === 'pendiente' ? allRows.filter(r => !r.fecha_pago) : allRows
+  const soloPorPagar = isVisualizador && pagoFilter === 'pendiente'
+  const rows = soloPorPagar ? allRows.filter(r => !r.fecha_pago) : allRows
+  const [atrasados, setAtrasados] = useState(0)
+
+  useEffect(() => {
+    if (!isVisualizador) return
+    getReporteData({ fechaDesde: '', fechaHasta: '', soloPorPagar: true })
+      .then(data => setAtrasados(data.filter(r => (r.fecha_aprobada ?? '') < firstOfMonth).length))
+      .catch(() => setAtrasados(0))
+  }, [isVisualizador])
 
   // Load projects
   useEffect(() => {
@@ -99,14 +114,14 @@ export default function ReportesPage() {
       .then(({ data }) => setProyectos((data ?? []) as { id: number; nombre: string }[]))
   }, [])
 
-  const handleBuscar = async () => {
-    if (!fechaDesde || !fechaHasta) { toast.error('Ingresa el rango de fechas'); return }
+  const buscar = async (porPagar: boolean, empresaId: number | null) => {
+    if (!porPagar && (!fechaDesde || !fechaHasta)) { toast.error('Ingresa el rango de fechas'); return }
     setLoading(true)
     try {
-      const filtros: ReporteFiltros = { fechaDesde, fechaHasta, proyectoId, todosEstados: isEvaluador }
+      const filtros: ReporteFiltros = { fechaDesde, fechaHasta, proyectoId: empresaId, todosEstados: isEvaluador, soloPorPagar: porPagar }
       const data = await getReporteData(filtros)
       setAllRows(data)
-      if (data.length === 0) toast('Sin registros para el período seleccionado.', { icon: 'ℹ️' })
+      if (data.length === 0) toast(porPagar ? 'No hay nada pendiente de pago.' : 'Sin registros para el período seleccionado.', { icon: 'ℹ️' })
     } catch {
       toast.error('Error al obtener datos del reporte')
     } finally {
@@ -114,12 +129,19 @@ export default function ReportesPage() {
     }
   }
 
+  const handleBuscar = () => buscar(soloPorPagar, proyectoId)
+  const verPendientes = () => {
+    setPagoFilter('pendiente')
+    setProyectoId(null)
+    void buscar(true, null)
+  }
+
   const handleExportar = async () => {
     if (rows.length === 0) { toast.error('Busca primero los datos antes de exportar'); return }
     setExporting(true)
     try {
       const proyecto = proyectos.find(p => p.id === proyectoId)?.nombre ?? ''
-      await exportarReporteExcel(rows, { fechaDesde, fechaHasta, proyectoId, todosEstados: isEvaluador }, proyecto)
+      await exportarReporteExcel(rows, { fechaDesde, fechaHasta, proyectoId, todosEstados: isEvaluador, soloPorPagar }, proyecto)
       toast.success('Excel generado correctamente')
     } catch {
       toast.error('Error al generar el Excel')
@@ -298,13 +320,26 @@ export default function ReportesPage() {
 
         {tab === 'consolidado' && <>
 
+        {isVisualizador && atrasados > 0 && (
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3">
+            <p className="text-sm text-amber-800">
+              Tienes <strong>{atrasados}</strong> {atrasados === 1 ? 'pago pendiente' : 'pagos pendientes'} de meses anteriores.
+            </p>
+            <button onClick={verPendientes} disabled={loading}
+              className="shrink-0 rounded-xl bg-amber-600 px-4 py-2 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-50 transition-all">
+              Ver todo lo por pagar
+            </button>
+          </div>
+        )}
+
         {/* Filters */}
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm px-6 py-5">
           <div className="flex items-center gap-2 mb-4">
             <Filter size={14} className="text-[#003D7D]" />
             <h2 className="text-sm font-semibold text-[#003D7D] uppercase tracking-wide">Filtros</h2>
           </div>
-          <div className={`grid grid-cols-1 sm:grid-cols-3 ${isVisualizador ? 'lg:grid-cols-4' : ''} gap-4`}>
+          <div className={`grid grid-cols-1 sm:grid-cols-3 ${isVisualizador && !soloPorPagar ? 'lg:grid-cols-4' : ''} gap-4`}>
+            {!soloPorPagar && <>
             <div>
               <label className={LABEL}>Fecha desde{isEvaluador ? ' (creación)' : ''} *</label>
               <input type="date" className={INPUT + ' w-full'} value={fechaDesde}
@@ -315,6 +350,7 @@ export default function ReportesPage() {
               <input type="date" className={INPUT + ' w-full'} value={fechaHasta}
                 onChange={e => setFechaHasta(e.target.value)} />
             </div>
+            </>}
             <div>
               <label className={LABEL}>Empresa (opcional)</label>
               <select className={INPUT + ' w-full'} value={proyectoId ?? ''}
@@ -327,13 +363,18 @@ export default function ReportesPage() {
               <div>
                 <label className={LABEL}>Estado de pago</label>
                 <select className={INPUT + ' w-full'} value={pagoFilter}
-                  onChange={e => setPagoFilter(e.target.value as 'todos' | 'pendiente')}>
+                  onChange={e => { setPagoFilter(e.target.value as 'todos' | 'pendiente'); setAllRows([]) }}>
                   <option value="todos">Aprobado y Pagado</option>
                   <option value="pendiente">Solo por pagar</option>
                 </select>
               </div>
             )}
           </div>
+          {soloPorPagar && (
+            <p className="mt-3 text-xs text-gray-500">
+              Muestra todo lo aprobado y aún sin pagar, de cualquier mes. Lo más antiguo sale primero.
+            </p>
+          )}
           <div className="flex items-center gap-3 mt-4">
             <button onClick={handleBuscar} disabled={loading}
               className="px-5 py-2.5 rounded-xl bg-[#003D7D] text-white text-sm font-medium flex items-center gap-2 hover:bg-[#002D5C] disabled:opacity-50 transition-all">
@@ -435,7 +476,7 @@ export default function ReportesPage() {
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="bg-gray-50 border-b border-gray-100">
-                      {['#','Módulo','Estado','Código','F.Solic.','F.Req.','F.Aprob.','F.Emis.','Beneficiario','Empresa','Concepto','Total S/.','Total $','Girar S/.','Girar $'].map(h => (
+                      {['#','Módulo','Estado','Código','F.Solic.','F.Req.','F.Aprob.',...(soloPorPagar ? ['Días sin pagar'] : []),'F.Emis.','Beneficiario','Empresa','Concepto','Total S/.','Total $','Girar S/.','Girar $'].map(h => (
                         <th key={h} className="px-3 py-2.5 text-left font-semibold text-gray-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
                       ))}
                     </tr>
@@ -456,6 +497,7 @@ export default function ReportesPage() {
                           <td className="px-3 py-2 text-gray-500 text-xs whitespace-nowrap">{fmtDate(row.fecha_solicitud)}</td>
                           <td className="px-3 py-2 text-gray-500 text-xs whitespace-nowrap">{fmtDate(row.fecha_requerida)}</td>
                           <td className="px-3 py-2 text-gray-500 text-xs whitespace-nowrap">{fmtDate(row.fecha_aprobada)}</td>
+                          {soloPorPagar && <td className="px-3 py-2 text-center font-semibold text-amber-700">{diasDesde(row.fecha_aprobada) ?? '—'}</td>}
                           <td className="px-3 py-2 text-gray-500 text-xs whitespace-nowrap">{fmtDate(row.fecha_emision)}</td>
                           <td className="px-3 py-2 font-medium text-gray-800 max-w-[160px] truncate">{row.beneficiario ?? '—'}</td>
                           <td className="px-3 py-2 text-gray-600 max-w-[120px] truncate">{row.proyecto ?? '—'}</td>
@@ -478,7 +520,7 @@ export default function ReportesPage() {
         {!loading && rows.length === 0 && (
           <div className="flex flex-col items-center justify-center h-48 gap-3 text-gray-400">
             <TrendingUp size={36} className="text-gray-200" />
-            <p className="text-sm">Selecciona el período y haz clic en <strong>Buscar</strong> para generar el reporte.</p>
+            <p className="text-sm">{soloPorPagar ? 'Haz clic en' : 'Selecciona el período y haz clic en'} <strong>Buscar</strong> para generar el reporte.</p>
           </div>
         )}
         </>}

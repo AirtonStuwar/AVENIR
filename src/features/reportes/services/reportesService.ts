@@ -12,6 +12,8 @@ export interface ReporteFiltros {
   proyectoId?: number | null
   /** Si es true: incluye cualquier estado (no solo Aprobado/Autorizado) y filtra por fecha de creación en vez de fecha de aprobación. Usado por el reporte del EVALUADOR. */
   todosEstados?: boolean
+  /** Si es true: todo lo aprobado/autorizado y sin `fecha_pago`, de cualquier mes (ignora fechaDesde/fechaHasta). */
+  soloPorPagar?: boolean
 }
 
 export interface ReporteRow {
@@ -130,7 +132,7 @@ function pcFields(pc: PlanContableJoin | null | undefined) {
 // ── Fetchers ───────────────────────────────────────────────────────────────
 
 async function fetchSolicitudes(filtros: ReporteFiltros): Promise<ReporteRow[]> {
-  const { fechaDesde, fechaHasta, proyectoId, todosEstados } = filtros
+  const { fechaDesde, fechaHasta, proyectoId, todosEstados, soloPorPagar } = filtros
   const dateField = todosEstados ? 'fecha_creacion' : 'fecha_aprobacion'
 
   let q = supabase
@@ -149,8 +151,9 @@ async function fetchSolicitudes(filtros: ReporteFiltros): Promise<ReporteRow[]> 
       'detraccion:detraccion_id(porcentaje,codigo)',
       `plan_contable:plan_contable_brash!solicitud_plan_contable_id_fkey(${PC_COLS})`,
     ].join(', '))
-    .gte(dateField, fechaDesde)
-    .lte(dateField, fechaHasta + 'T23:59:59')
+  q = soloPorPagar
+    ? q.is('fecha_pago', null).not('fecha_aprobacion', 'is', null)
+    : q.gte(dateField, fechaDesde).lte(dateField, fechaHasta + 'T23:59:59')
 
   if (proyectoId) q = q.eq('proyecto_id', proyectoId)
 
@@ -294,16 +297,17 @@ async function fetchSolicitudes(filtros: ReporteFiltros): Promise<ReporteRow[]> 
 }
 
 async function fetchARendir(filtros: ReporteFiltros): Promise<ReporteRow[]> {
-  const { fechaDesde, fechaHasta, proyectoId, todosEstados } = filtros
+  const { fechaDesde, fechaHasta, proyectoId, todosEstados, soloPorPagar } = filtros
   const dateField = todosEstados ? 'fecha_creacion' : 'fecha_aprobacion'
 
   let q = supabase
     .from('solicitud_arendir')
     .select(`id, codigo, estado, beneficiario_id, beneficiario_nombre, beneficiario_dni, proyecto_id, proyecto_partida_id, importe, total_reembolso, motivo, moneda, banco, numero_cuenta, cuenta_pago_id, fecha_aprobacion, fecha_creacion, fecha_rendicion, fecha_pago, proyecto:proyecto_id(nombre), proyecto_partida:proyecto_partida_id(nombre), plan_contable:plan_contable_id(${PC_COLS})`)
-    .gte(dateField, fechaDesde)
-    .lte(dateField, fechaHasta + 'T23:59:59')
+  q = soloPorPagar
+    ? q.is('fecha_pago', null).not('fecha_aprobacion', 'is', null)
+    : q.gte(dateField, fechaDesde).lte(dateField, fechaHasta + 'T23:59:59')
 
-  if (!todosEstados) q = q.in('estado', ['Aprobado', 'Pagado', 'En Revision', 'Cerrado'])
+  if (!todosEstados) q = q.in('estado', soloPorPagar ? ['Aprobado'] : ['Aprobado', 'Pagado', 'En Revision', 'Cerrado'])
   if (proyectoId) q = q.eq('proyecto_id', proyectoId)
   const { data, error } = await q.order(dateField)
   if (error) throw error
@@ -392,14 +396,15 @@ async function fetchARendir(filtros: ReporteFiltros): Promise<ReporteRow[]> {
 }
 
 async function fetchReembolso(filtros: ReporteFiltros): Promise<ReporteRow[]> {
-  const { fechaDesde, fechaHasta, proyectoId, todosEstados } = filtros
+  const { fechaDesde, fechaHasta, proyectoId, todosEstados, soloPorPagar } = filtros
   const dateField = todosEstados ? 'fecha_creacion' : 'fecha_aprobacion'
 
   let q = supabase
     .from('solicitud_reembolso')
     .select(`id, codigo, estado, beneficiario_id, proyecto_id, proyecto_partida_id, total_reembolso, moneda, banco, numero_cuenta, cuenta_pago_id, fecha_aprobacion, fecha_creacion, fecha_requerida, fecha_pago, proyecto:proyecto_id(nombre), proyecto_partida:proyecto_partida_id(nombre), plan_contable:plan_contable_id(${PC_COLS})`)
-    .gte(dateField, fechaDesde)
-    .lte(dateField, fechaHasta + 'T23:59:59')
+  q = soloPorPagar
+    ? q.is('fecha_pago', null).not('fecha_aprobacion', 'is', null)
+    : q.gte(dateField, fechaDesde).lte(dateField, fechaHasta + 'T23:59:59')
 
   if (!todosEstados) q = q.eq('estado', 'Autorizado')
   if (proyectoId) q = q.eq('proyecto_id', proyectoId)
@@ -487,14 +492,15 @@ async function fetchReembolso(filtros: ReporteFiltros): Promise<ReporteRow[]> {
 }
 
 async function fetchCajaChica(filtros: ReporteFiltros): Promise<ReporteRow[]> {
-  const { fechaDesde, fechaHasta, proyectoId, todosEstados } = filtros
+  const { fechaDesde, fechaHasta, proyectoId, todosEstados, soloPorPagar } = filtros
   const dateField = todosEstados ? 'fecha_creacion' : 'fecha_aprobacion'
 
   let q = supabase
     .from('caja_chica')
     .select(`id, codigo, estado, responsable_id, proyecto_id, total_gastos, monto_asignado, banco, cuenta_bbva, cuenta_pago_id, fecha_aprobacion, fecha_creacion, fecha_pago, proyecto:proyecto_id(nombre), plan_contable:plan_contable_id(${PC_COLS})`)
-    .gte(dateField, fechaDesde)
-    .lte(dateField, fechaHasta + 'T23:59:59')
+  q = soloPorPagar
+    ? q.is('fecha_pago', null).not('fecha_aprobacion', 'is', null)
+    : q.gte(dateField, fechaDesde).lte(dateField, fechaHasta + 'T23:59:59')
 
   if (!todosEstados) q = q.eq('estado', 'Autorizado')
   if (proyectoId) q = q.eq('proyecto_id', proyectoId)
@@ -563,14 +569,15 @@ async function fetchCajaChica(filtros: ReporteFiltros): Promise<ReporteRow[]> {
 }
 
 async function fetchDevoluciones(filtros: ReporteFiltros): Promise<ReporteRow[]> {
-  const { fechaDesde, fechaHasta, proyectoId, todosEstados } = filtros
+  const { fechaDesde, fechaHasta, proyectoId, todosEstados, soloPorPagar } = filtros
   const dateField = todosEstados ? 'fecha_creacion' : 'fecha_aprobacion'
 
   let q = supabase
     .from('devolucion_cliente')
     .select('id, codigo, estado, creador_id, proyecto_id, cliente_nombre, cliente_dni, concepto, monto, moneda, banco, numero_cuenta, cuenta_pago_id, medio_pago, numero_cheque, sustento_path, boucher_separacion_path, constancia_separacion_path, sustento_desistimiento_path, fecha_aprobacion, fecha_creacion, fecha_pago, proyecto:proyecto_id(nombre), proyecto_partida:proyecto_partida_id(nombre), plan_contable:plan_contable_id(tipo_gasto_costo,codigo_starsoft,cuenta_contable_2020_starsoft,nombre_cuenta_contable,partida_presupuestal,partida_presupuesta_n1,partida_presupuesta_n2)')
-    .gte(dateField, fechaDesde)
-    .lte(dateField, fechaHasta + 'T23:59:59')
+  q = soloPorPagar
+    ? q.is('fecha_pago', null).not('fecha_aprobacion', 'is', null)
+    : q.gte(dateField, fechaDesde).lte(dateField, fechaHasta + 'T23:59:59')
 
   if (!todosEstados) q = q.eq('estado', 'Autorizado')
   if (proyectoId) q = q.eq('proyecto_id', proyectoId)
@@ -762,7 +769,9 @@ export async function exportarReporteExcel(
   titleCell.value = [
     'AVENIR',
     proyectoNombre ? `  |  EMPRESA: ${proyectoNombre.toUpperCase()}` : '  |  TODAS LAS EMPRESAS',
-    `  |  PERÍODO: ${fmtDate(filtros.fechaDesde)} — ${fmtDate(filtros.fechaHasta)}`,
+    filtros.soloPorPagar
+      ? '  |  TODO LO PENDIENTE DE PAGO'
+      : `  |  PERÍODO: ${fmtDate(filtros.fechaDesde)} — ${fmtDate(filtros.fechaHasta)}`,
   ].join('')
   titleCell.font    = { bold: true, size: 12, color: { argb: 'FFFFFFFF' } }
   titleCell.fill    = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF003D7D' } }
@@ -903,7 +912,7 @@ export async function exportarReporteExcel(
   const url  = URL.createObjectURL(blob)
   const a    = document.createElement('a')
   a.href     = url
-  a.download = `Reporte_${filtros.fechaDesde}_${filtros.fechaHasta}.xlsx`
+  a.download = filtros.soloPorPagar ? 'Reporte_por_pagar.xlsx' : `Reporte_${filtros.fechaDesde}_${filtros.fechaHasta}.xlsx`
   a.click()
   URL.revokeObjectURL(url)
 }
