@@ -92,10 +92,12 @@ export interface AprobadorData {
   reembolso: ReembolsoRow[]
   cajaChica: CajaChicaRow[]
   devoluciones: DevolucionRow[]
+  arendirEvaluados: ARendirRow[]       // A Rendir esperando decisión (estado = Evaluado)
+  cajaChicaEvaluadas: CajaChicaRow[]   // Caja Chica esperando decisión (estado = Evaluado)
 }
 
 export async function getAprobadorData(): Promise<AprobadorData> {
-  const [solRes, proyRes, detRes, arendir, reembolso, cajaChica, devoluciones] = await Promise.all([
+  const [solRes, proyRes, detRes, arendir, reembolso, cajaChica, devoluciones, arendirEvalRes, cajaEvalRes] = await Promise.all([
     supabase
       .from('solicitud')
       .select(SOL_SELECT)
@@ -107,6 +109,8 @@ export async function getAprobadorData(): Promise<AprobadorData> {
     getReembolsoAutorizados(),
     getCajaChicaAutorizadas(),
     getDevolucionesAutorizadas(),
+    supabase.from('solicitud_arendir').select('id, importe, moneda, total_reembolso, estado, proyecto_id, fecha_pago, fecha_aprobacion').eq('estado', 'Evaluado'),
+    supabase.from('caja_chica').select('id, total_gastos, estado, proyecto_id, fecha_pago, fecha_aprobacion').eq('estado', 'Evaluado'),
   ])
   if (solRes.error) throw solRes.error
   if (proyRes.error) throw proyRes.error
@@ -114,6 +118,8 @@ export async function getAprobadorData(): Promise<AprobadorData> {
 
   const all = (solRes.data ?? []) as unknown as SolicitudRow[]
   return {
+    arendirEvaluados:   (arendirEvalRes.data ?? []) as ARendirRow[],
+    cajaChicaEvaluadas: (cajaEvalRes.data ?? []) as CajaChicaRow[],
     enCola:    all.filter(s => s.estado_soli?.nombre === 'Evaluado'),
     aprobadas: all.filter(s => s.estado_soli?.nombre === 'Aprobado'),
     rechazadas: all.filter(s => s.estado_soli?.nombre === 'Rechazado'),

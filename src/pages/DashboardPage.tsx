@@ -423,14 +423,6 @@ function AprobadorDashboard() {
   const colaProgramada    = colaTodas.filter(estaProgramada)
   const aprobadasFiltradas = applyFilter(aprobadas)
   const rechazadasFiltradas = applyFilter(rechazadas)
-  const reembolsoPEN       = montoReembolso(reembolso, 'PEN')
-  const reembolsoUSD       = montoReembolso(reembolso, 'USD')
-
-  const arendirKpi        = proyectoFilter ? arendir.filter(a => a.proyecto_id === proyectoFilter) : arendir
-  const arendirPorPagar   = arendirKpi.filter(a => a.estado === 'Aprobado')
-  const arendirEnProceso  = arendirKpi.filter(a => ['Pagado', 'En Revision'].includes(a.estado))
-  const arendirKpiPEN     = montoARendir(arendirPorPagar, 'PEN')
-  const arendirKpiUSD     = montoARendir(arendirPorPagar, 'USD')
 
   const arendirAuth    = arendir.filter(a => ['Pagado', 'En Revision', 'Cerrado'].includes(a.estado))
   const arendirAuthFil = proyectoFilter ? arendirAuth.filter(a => a.proyecto_id === proyectoFilter) : arendirAuth
@@ -454,7 +446,6 @@ function AprobadorDashboard() {
   const devFil       = proyectoFilter ? devoluciones.filter(d => d.proyecto_id === proyectoFilter) : devoluciones
   const devPend      = devFil.filter(d => d.estado === 'Evaluado')
   const devAut       = devFil.filter(d => d.estado === 'Autorizado')
-  const devPag       = devAut.filter(d => d.fecha_pago)
 
   // Monto neto de Solicitudes: igual que montoSolicitudes() pero restando monto_retencion
   // (RxH con retención asignada por el evaluador, y Liberalidad con su 5% fijo) — el monto
@@ -500,20 +491,58 @@ function AprobadorDashboard() {
   ]
   const hasPagosUSD = pagosUSD.some(d => d.Aprobado > 0 || d.Pagado > 0)
 
-  const rxhAprob       = aprobadasFiltradas.filter(s => s.solicitud_tipo?.nombre === 'Recibo por Honorarios')
-  const ocAprob        = aprobadasFiltradas.filter(s => s.solicitud_tipo?.nombre !== 'Recibo por Honorarios')
-  const rxhAprobPEN    = montoSolicitudes(rxhAprob, detalles, 'PEN')
-  const rxhAprobUSD    = montoSolicitudes(rxhAprob, detalles, 'USD')
-  const montoCola      = montoSolicitudes(colaFiltrada, detalles)
-  const montoAprobPEN  = montoSolicitudes(ocAprob, detalles, 'PEN')
-  const montoAprobUSD  = montoSolicitudes(ocAprob, detalles, 'USD')
   // Total comprometido: TODAS las solicitudes Aprobadas (OC + RxH + Liberalidad), no solo OC
   const totalAprobadoPEN = montoSolicitudes(aprobadasFiltradas, detalles, 'PEN')
   const totalAprobadoUSD = montoSolicitudes(aprobadasFiltradas, detalles, 'USD')
-  const cmk            = currentMonthKey()
-  const pmk            = prevMonthKey()
-  const aprobMes       = aprobadasFiltradas.filter(s => s.fecha_creacion && monthKey(s.fecha_creacion) === cmk).length
-  const aprobMesAnterior = aprobadasFiltradas.filter(s => s.fecha_creacion && monthKey(s.fecha_creacion) === pmk).length
+
+  // ── Tarjetas: pendiente de decisión (los 5 módulos en estado Evaluado) ──
+  const porProy = <T extends { proyecto_id: number | null }>(l: T[]) => proyectoFilter ? l.filter(x => x.proyecto_id === proyectoFilter) : l
+  const arendirPend  = porProy(data.arendirEvaluados)
+  const reembPend    = porProy(reembolso.filter(r => r.estado === 'Evaluado'))
+  const cajaPend     = porProy(data.cajaChicaEvaluadas)
+  const pendPEN = {
+    sol: montoSolicitudes(colaFiltrada, detalles, 'PEN'), ar: montoARendir(arendirPend, 'PEN'),
+    re: montoReembolso(reembPend, 'PEN'), cc: cajaPend.reduce((s, c) => s + (c.total_gastos ?? 0), 0), dev: montoDevolucion(devPend, 'PEN'),
+  }
+  const pendUSD = {
+    sol: montoSolicitudes(colaFiltrada, detalles, 'USD'), ar: montoARendir(arendirPend, 'USD'),
+    re: montoReembolso(reembPend, 'USD'), dev: montoDevolucion(devPend, 'USD'),
+  }
+  const totalPendientes = colaFiltrada.length + arendirPend.length + reembPend.length + cajaPend.length + devPend.length
+  const totalPendPEN = pendPEN.sol + pendPEN.ar + pendPEN.re + pendPEN.cc + pendPEN.dev
+  const totalPendUSD = pendUSD.sol + pendUSD.ar + pendUSD.re + pendUSD.dev
+  const detallePend = [
+    [colaFiltrada.length, 'solicitud', 'solicitudes'], [arendirPend.length, 'A Rendir', 'A Rendir'],
+    [reembPend.length, 'reembolso', 'reembolsos'], [cajaPend.length, 'caja chica', 'cajas chicas'],
+    [devPend.length, 'devolución', 'devoluciones'],
+  ].filter(([n]) => (n as number) > 0).map(([n, a, b]) => `${n} ${n === 1 ? a : b}`).join(' · ')
+
+  // ── Tarjetas: este mes (por fecha de aprobación, no de creación) ──
+  const cmk = currentMonthKey()
+  const pmk = prevMonthKey()
+  const enMesKey = (f: string | null, k: string) => !!f && monthKey(f) === k
+  const aprobadosDeMes = (k: string) => ({
+    sol: aprobadasFiltradas.filter(s => enMesKey(s.fecha_aprobacion, k)),
+    ar:  arendirChartBase.filter(a => enMesKey(a.fecha_aprobacion, k)),
+    re:  reembolsoAuthFil.filter(r => enMesKey(r.fecha_aprobacion, k)),
+    cc:  cajaChicaFil.filter(c => enMesKey(c.fecha_aprobacion, k)),
+    dev: devAut.filter(d => enMesKey(d.fecha_aprobacion, k)),
+  })
+  const mesAct = aprobadosDeMes(cmk)
+  const mesAnt = aprobadosDeMes(pmk)
+  const contar = (m: ReturnType<typeof aprobadosDeMes>) => m.sol.length + m.ar.length + m.re.length + m.cc.length + m.dev.length
+  const aprobMesPEN = montoSolicitudesNeto(mesAct.sol, 'PEN') + montoARendir(mesAct.ar, 'PEN') + montoReembolso(mesAct.re, 'PEN') + mesAct.cc.reduce((s, c) => s + (c.total_gastos ?? 0), 0) + montoDevolucion(mesAct.dev, 'PEN')
+  const aprobMesUSD = montoSolicitudesNeto(mesAct.sol, 'USD') + montoARendir(mesAct.ar, 'USD') + montoReembolso(mesAct.re, 'USD') + montoDevolucion(mesAct.dev, 'USD')
+
+  // ── Tarjeta: aprobado y todavía sin pagar ──
+  const solPorPagar = aprobadasFiltradas.filter(s => !s.fecha_pago)
+  const arPorPagar  = arendirChartBase.filter(a => a.estado === 'Aprobado' && !a.fecha_pago)
+  const rePorPagar  = reembolsoAuthFil.filter(r => !r.fecha_pago)
+  const ccPorPagar  = cajaChicaFil.filter(c => !c.fecha_pago)
+  const dvPorPagar  = devAut.filter(d => !d.fecha_pago)
+  const nPorPagar   = solPorPagar.length + arPorPagar.length + rePorPagar.length + ccPorPagar.length + dvPorPagar.length
+  const porPagarPEN = montoSolicitudesNeto(solPorPagar, 'PEN') + montoARendir(arPorPagar, 'PEN') + montoReembolso(rePorPagar, 'PEN') + ccPorPagar.reduce((s, c) => s + (c.total_gastos ?? 0), 0) + montoDevolucion(dvPorPagar, 'PEN')
+  const porPagarUSD = montoSolicitudesNeto(solPorPagar, 'USD') + montoARendir(arPorPagar, 'USD') + montoReembolso(rePorPagar, 'USD') + montoDevolucion(dvPorPagar, 'USD')
 
   const donutData = [
     { name: 'Aprobadas', value: aprobadasFiltradas.length },
@@ -542,49 +571,27 @@ function AprobadorDashboard() {
           </select>
         </div>
 
+        {/* Tarjetas: lo pendiente de tu decisión (los 5 módulos) y el resumen del mes */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-          <KpiCard label="En cola de aprobación" value={colaFiltrada.length} sub={colaProgramada.length > 0 ? `esperando tu decisión · ${colaProgramada.length} programada${colaProgramada.length === 1 ? '' : 's'} para otro mes` : 'esperando tu decisión'} icon={<Hourglass size={18} />} color="amber" alert={colaFiltrada.length > 0} onClick={() => navigate('/solicitudes')} />
-          <KpiCard label="Monto en cola" value={fmtMoney(montoCola)} sub={colaProgramada.length > 0 ? `pendiente de aprobación · +${fmtMoney(montoSolicitudes(colaProgramada, detalles))} programado` : 'pendiente de aprobación'} icon={<DollarSign size={18} />} color="indigo" />
-          <KpiCard label="Aprobadas este mes" value={aprobMes} sub={`${aprobMesAnterior} el mes anterior`} icon={<ThumbsUp size={18} />} color="green" />
-          <KpiCard label="Aprobado S/" value={fmtMoney(montoAprobPEN, 'PEN')} sub={`${rechazadasFiltradas.length} rechazadas`} icon={<TrendingUp size={18} />} color="blue" />
-          <KpiCard label="Aprobado $" value={fmtMoney(montoAprobUSD, 'USD')} sub="solicitudes en dólares" icon={<DollarSign size={18} />} color="green" />
+          <KpiCard label="Por aprobar" value={totalPendientes} sub={(detallePend || 'nada pendiente') + (colaProgramada.length > 0 ? ` · ${colaProgramada.length} programada${colaProgramada.length === 1 ? '' : 's'} para otro mes` : '')} icon={<Hourglass size={18} />} color="amber" alert={totalPendientes > 0} />
+          <KpiCard label="Monto por aprobar" value={fmtMoney(totalPendPEN, 'PEN')} sub={totalPendUSD > 0 ? `+ ${fmtMoney(totalPendUSD, 'USD')} en dólares` : 'en soles, de los 5 módulos'} icon={<DollarSign size={18} />} color="indigo" />
+          <KpiCard label="Aprobadas este mes" value={contar(mesAct)} sub={`${contar(mesAnt)} el mes anterior`} icon={<ThumbsUp size={18} />} color="green" />
+          <KpiCard label="Aprobado este mes" value={fmtMoney(aprobMesPEN, 'PEN')} sub={aprobMesUSD > 0 ? `+ ${fmtMoney(aprobMesUSD, 'USD')} en dólares` : `${rechazadasFiltradas.length} rechazadas en total`} icon={<TrendingUp size={18} />} color="blue" />
+          <KpiCard label="Aprobado sin pagar" value={fmtMoney(porPagarPEN, 'PEN')} sub={`${nPorPagar} registro${nPorPagar === 1 ? '' : 's'}${porPagarUSD > 0 ? ` · + ${fmtMoney(porPagarUSD, 'USD')}` : ''}`} icon={<Receipt size={18} />} color="teal" />
         </div>
 
-        {/* KPIs A Rendir */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <KpiCard label="A Rendir por pagar S/" value={fmtMoney(arendirKpiPEN, 'PEN')} sub={`${arendirPorPagar.filter(a => (a.moneda ?? 'PEN') === 'PEN').length} adelantos pendientes`} icon={<Hourglass size={18} />} color="amber" alert={arendirPorPagar.length > 0} onClick={() => navigate('/arendir')} />
-          <KpiCard label="A Rendir por pagar $" value={fmtMoney(arendirKpiUSD, 'USD')} sub={`${arendirPorPagar.filter(a => (a.moneda ?? 'PEN') === 'USD').length} adelantos pendientes`} icon={<Hourglass size={18} />} color="amber" alert={arendirPorPagar.filter(a => (a.moneda ?? 'PEN') === 'USD').length > 0} onClick={() => navigate('/arendir')} />
-          <KpiCard label="A Rendir en proceso" value={arendirEnProceso.length} sub="dinero entregado, rindiendo gastos" icon={<Receipt size={18} />} color="blue" onClick={() => navigate('/arendir')} />
-          <KpiCard label="A Rendir cerrados" value={arendirKpi.filter(a => a.estado === 'Cerrado').length} sub="rendiciones finalizadas" icon={<CheckCircle size={18} />} color="green" />
+        {/* Pendiente de tu decisión, por módulo (clic para ir a decidir) */}
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+          {([
+            ['Solicitudes', colaFiltrada.length, pendPEN.sol, pendUSD.sol, '/solicitudes'],
+            ['A Rendir', arendirPend.length, pendPEN.ar, pendUSD.ar, '/arendir'],
+            ['Reembolso', reembPend.length, pendPEN.re, pendUSD.re, '/reembolso'],
+            ['Caja Chica', cajaPend.length, pendPEN.cc, 0, '/caja-chica'],
+            ['Devolución', devPend.length, pendPEN.dev, pendUSD.dev, '/devolucion'],
+          ] as [string, number, number, number, string][]).map(([nombre, n, pen, usd, ruta]) => (
+            <KpiCard key={nombre} label={`${nombre} por aprobar`} value={n} sub={n === 0 ? 'nada pendiente' : `${fmtMoney(pen, 'PEN')}${usd > 0 ? ` + ${fmtMoney(usd, 'USD')}` : ''}`} icon={<Hourglass size={18} />} color={n > 0 ? 'amber' : 'green'} alert={n > 0} onClick={() => navigate(ruta)} />
+          ))}
         </div>
-
-        {/* KPIs Reembolso */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <KpiCard label="Reembolso S/" value={fmtMoney(reembolsoPEN, 'PEN')} sub="total autorizado soles" icon={<TrendingUp size={18} />} color="teal" onClick={() => navigate('/reembolso')} />
-          <KpiCard label="Reembolso $" value={fmtMoney(reembolsoUSD, 'USD')} sub="total autorizado dólares" icon={<TrendingUp size={18} />} color="blue" onClick={() => navigate('/reembolso')} />
-          <KpiCard label="Reembolso pend. aprob." value={reembolso.filter(r => r.estado === 'Evaluado').length} sub="evaluados, esperan tu firma" icon={<Hourglass size={18} />} color="amber" alert={reembolso.filter(r => r.estado === 'Evaluado').length > 0} onClick={() => navigate('/reembolso')} />
-          <KpiCard label="Reembolsos autorizados" value={reembolso.filter(r => r.estado === 'Autorizado').length} sub="finalizados" icon={<CheckCircle size={18} />} color="green" />
-        </div>
-
-        {/* KPIs Devolución de Cliente */}
-        {devFil.length > 0 && (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <KpiCard label="Devol. por autorizar" value={devPend.length} sub="esperando tu decisión" icon={<Hourglass size={18} />} color="amber" alert={devPend.length > 0} onClick={() => navigate('/devolucion')} />
-            <KpiCard label="Devol. autorizada S/" value={fmtMoney(montoDevolucion(devAut, 'PEN'), 'PEN')} sub={`${devAut.filter(d => (d.moneda ?? 'PEN') === 'PEN').length} en soles`} icon={<TrendingUp size={18} />} color="teal" onClick={() => navigate('/devolucion')} />
-            <KpiCard label="Devol. autorizada $" value={fmtMoney(montoDevolucion(devAut, 'USD'), 'USD')} sub={`${devAut.filter(d => (d.moneda ?? 'PEN') === 'USD').length} en dólares`} icon={<TrendingUp size={18} />} color="blue" onClick={() => navigate('/devolucion')} />
-            <KpiCard label="Devoluciones pagadas" value={devPag.length} sub={`de ${devAut.length} autorizadas`} icon={<CheckCircle size={18} />} color="green" onClick={() => navigate('/devolucion')} />
-          </div>
-        )}
-
-        {/* KPIs Recibo por Honorarios */}
-        {rxhAprob.length > 0 && (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <KpiCard label="Honorarios aprobados S/" value={fmtMoney(rxhAprobPEN, 'PEN')} sub={`${rxhAprob.filter(s => (s.moneda ?? 'PEN') === 'PEN').length} aprobados soles`} icon={<FileText size={18} />} color="indigo" onClick={() => navigate('/solicitudes')} />
-            <KpiCard label="Honorarios aprobados $" value={fmtMoney(rxhAprobUSD, 'USD')} sub={`${rxhAprob.filter(s => (s.moneda ?? 'PEN') === 'USD').length} aprobados dólares`} icon={<FileText size={18} />} color="blue" onClick={() => navigate('/solicitudes')} />
-            <KpiCard label="RxH aprobados" value={rxhAprob.length} sub="total aprobados" icon={<CheckCircle size={18} />} color="green" onClick={() => navigate('/solicitudes')} />
-            <KpiCard label="RxH en evaluación" value={enCola.filter(s => s.solicitud_tipo?.nombre === 'Recibo por Honorarios').length} sub="esperando evaluación/aprobación" icon={<Hourglass size={18} />} color="amber" onClick={() => navigate('/solicitudes')} />
-          </div>
-        )}
 
         {/* Totales consolidados OC + A Rendir */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
